@@ -40,10 +40,10 @@ h3{font-size:14px;margin:0 0 8px}
 .kpi .v{font-size:26px;font-weight:700;line-height:1.1}
 .kpi .l{color:var(--muted);font-size:12px;margin-bottom:4px}
 .kpi .s{color:var(--muted);font-size:12px;margin-top:2px}
-.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:14px}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px;margin-bottom:14px}
 .gridf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:12px;margin-bottom:14px}
 .gridf .chip{white-space:nowrap}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;margin-bottom:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:12px;margin-bottom:14px}
 .tcard{cursor:pointer;border-top:4px solid var(--tc);transition:transform .1s}
 .tcard:hover{transform:translateY(-1px)}
 .tcard .hd{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
@@ -69,13 +69,13 @@ tr.click{cursor:pointer}tr.click:hover{background:var(--soft)}
 .pill{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;cursor:pointer;font-weight:600;font-size:13px}
 .pill.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .pill i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--tc)}
-.board{display:grid;grid-template-columns:repeat(5,minmax(230px,1fr));gap:10px;overflow-x:auto;padding-bottom:8px}
-.col{background:var(--soft);border-radius:10px;padding:8px;min-height:220px}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;padding-bottom:8px}
+.col{background:var(--soft);border-radius:10px;padding:8px;min-height:120px;min-width:0}
 .col.over{outline:2px dashed var(--accent)}
 .col h4{margin:2px 4px 8px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);display:flex;justify-content:space-between}
 .tk{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--tc);border-radius:8px;padding:9px 10px;margin-bottom:8px;cursor:pointer;box-shadow:var(--shadow)}
 .tk:hover{border-color:var(--accent);border-left-color:var(--tc)}
-.tk .tt{font-weight:600;margin-bottom:5px}
+.tk .tt{font-weight:600;margin-bottom:5px;overflow-wrap:anywhere}
 .tk .meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .av{width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:inline-grid;place-items:center;font-size:10px;font-weight:700}
 .due.late{color:var(--bad);font-weight:700}.due.soon{color:var(--warn);font-weight:700}
@@ -123,7 +123,8 @@ textarea.data{width:100%;min-height:130px;font:12px/1.4 ui-monospace,Consolas,mo
 .lock input{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:200px}
 .fld input:disabled,.fld select:disabled,.fld textarea:disabled{opacity:.75;cursor:not-allowed}
 .accs p{margin:6px 0}.accs ol{margin:6px 0;padding-left:20px}
-@media(max-width:900px){.gridf{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1200px){.gridf{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){.hide-sm{display:none}th,td{padding:6px 5px}table{font-size:12px}main{padding:12px 10px}header{padding:6px 10px;gap:8px}.kpi .v{font-size:22px}.grid4{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}}
 @media(max-width:700px){.form{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}main{padding:12px}}
 </style>
 </head>
@@ -343,8 +344,8 @@ function fundsSection(A,ts){
   const ban=F0?(gap<0?`<div class="banner badb"><b>Forecast shortfall: ${money(-gap)}</b><span class="sp">The project is forecast to need ${money(A.eac)} but ${money(F0)} is available.${run?` At the current spending rate the funds run out around <b>${fmt(run)}</b>${A.fc?` (forecast finish ${fmt(A.fc)})`:''}.`:''}</span></div>`
     :`<div class="banner"><b>Forecast fits the funds</b><span class="sp">Forecast cost ${money(A.eac)} against ${money(F0)} available — ${money(gap)} to spare.${run?` Funds would last until about ${fmt(run)} at the current spend rate.`:''}</span></div>`):'';
   const chip=(f,e)=>!f?'<span class="chip nodata">No funds set</span>':e<=f?'<span class="chip ontrack">Within funds</span>':e<=f*1.1?'<span class="chip risk">Tight</span>':'<span class="chip behind">Over funds</span>';
-  const rows=ts.map(({t,s})=>`<tr><td><span class="tag" style="--tc:${t.color}">${esc(t.short)}</span> ${esc(t.name)}</td><td>${t.fund?money(t.fund):'–'}</td><td>${money(s.bac)}</td><td>${money(s.ac)}</td><td><b>${money(s.eac)}</b></td>
-    <td class="${t.fund&&t.fund-s.eac<0?'bad':''}">${t.fund?money(t.fund-s.eac):'–'}</td><td>${s.cpi==null?'–':s.cpi.toFixed(2)}</td><td>${chip(t.fund,s.eac)}</td></tr>`).join('');
+  const rows=ts.map(({t,s})=>`<tr><td><span class="tag" style="--tc:${t.color}">${esc(t.short)}</span> ${esc(t.name)}</td><td>${t.fund?money(t.fund):'–'}</td><td class="hide-sm">${money(s.bac)}</td><td>${money(s.ac)}</td><td><b>${money(s.eac)}</b></td>
+    <td class="${t.fund&&t.fund-s.eac<0?'bad':''}">${t.fund?money(t.fund-s.eac):'–'}</td><td class="hide-sm">${s.cpi==null?'–':s.cpi.toFixed(2)}</td><td>${chip(t.fund,s.eac)}</td></tr>`).join('');
   return `<h2>Funds &amp; cost</h2>${ban}
   <div class="kpis">
    <div class="card kpi"><div class="l">Funds available</div><div class="v">${money(F0)}</div><div class="s">${alloc?`${money(alloc)} allocated to teams`+(F0>alloc?` · ${money(F0-alloc)} unallocated`:''):'no team allocation set'}</div></div>
@@ -355,8 +356,8 @@ function fundsSection(A,ts){
    <div class="card kpi"><div class="l">Cost performance (CPI)</div><div class="v ${A.cpi!=null&&A.cpi<.9?'bad':''}">${A.cpi==null?'–':A.cpi.toFixed(2)}</div><div class="s">earned ÷ spent · below 1 = over budget</div></div>
   </div>
   <div class="gridf"><div class="card"><h3>Funds vs spent vs forecast, by sub-team</h3>${costChart(ts)}</div>
-   <div class="card scroll"><h3>Budget by sub-team</h3><table><thead><tr><th>Team</th><th>Funds</th><th>Planned</th><th>Spent</th><th>Forecast</th><th>Margin</th><th>CPI</th><th></th></tr></thead><tbody>${rows}
-   <tr><td><b>Total</b></td><td><b>${money(F0)}</b></td><td><b>${money(A.bac)}</b></td><td><b>${money(A.ac)}</b></td><td><b>${money(A.eac)}</b></td><td class="${gap<0?'bad':''}"><b>${money(gap)}</b></td><td>${A.cpi==null?'–':A.cpi.toFixed(2)}</td><td>${chip(F0,A.eac)}</td></tr></tbody></table></div></div>`;
+   <div class="card scroll"><h3>Budget by sub-team</h3><table><thead><tr><th>Team</th><th>Funds</th><th class="hide-sm">Planned</th><th>Spent</th><th>Forecast</th><th>Margin</th><th class="hide-sm">CPI</th><th></th></tr></thead><tbody>${rows}
+   <tr><td><b>Total</b></td><td><b>${money(F0)}</b></td><td class="hide-sm"><b>${money(A.bac)}</b></td><td><b>${money(A.ac)}</b></td><td><b>${money(A.eac)}</b></td><td class="${gap<0?'bad':''}"><b>${money(gap)}</b></td><td class="hide-sm">${A.cpi==null?'–':A.cpi.toFixed(2)}</td><td>${chip(F0,A.eac)}</td></tr></tbody></table></div></div>`;
 }
 function costChart(ts){
   const W=620,H=240,L=46,R=8,Tp=16,B=32,ph=H-Tp-B,gw=(W-L-R)/ts.length,bw=Math.min(34,gw/4.2);
@@ -438,26 +439,27 @@ function listView(ts){
 }
 
 /* ---------- TIMELINE ---------- */
-const LW=240,DW=13;
+let LW=240,DW=13,tlFit=true;
+function fitScale(n){const mn=$('#main'),pd=mn?parseFloat(getComputedStyle(mn).paddingLeft)*2||0:0,avail=Math.max(300,((mn&&mn.clientWidth)||1000)-pd-34);if(tlFit){LW=avail<700?130:200;DW=Math.max(2.2,Math.min(13,(avail-LW-6)/Math.max(n,1)))}else{LW=240;DW=13}}
 function timeline(){
   const ts=filt();
-  const bar=`<div class="filters" style="justify-content:space-between"><h2 style="margin:0">Timeline</h2><span class="muted">Bars = planned start→due; filled part = progress; red outline = overdue; ◆ = forecast finish; red line = today</span></div>`;
+  const bar=`<div class="filters" style="justify-content:space-between"><h2 style="margin:0">Timeline</h2><span class="muted">Bars = planned start→due; filled = progress; red outline = overdue; ◆ = forecast finish; red line = today</span><button class="btn sm" data-act="tlFit">${tlFit?'Show detailed (scroll)':'Fit to window'}</button></div>`;
   if(!ts.length)return bar+filterBar()+'<div class="card empty">No tasks match these filters.</div>';
   const td=todayS(),stat=Object.fromEntries(S.teams.map(t=>[t.id,stats(S.tasks.filter(x=>x.teamId===t.id))]));
   const all=[...ts.map(t=>t.start),td].sort(),dues=[...ts.map(t=>t.due),...S.teams.map(t=>stat[t.id].fc).filter(Boolean)].sort();
-  const minD=addDays(parse(all[0]),-5),maxD=addDays(parse(dues[dues.length-1]),10),n=diffDays(iso(maxD),iso(minD)),W=n*DW,off=s=>diffDays(s,iso(minD))*DW;
+  const minD=addDays(parse(all[0]),-5),maxD=addDays(parse(dues[dues.length-1]),10),n=diffDays(iso(maxD),iso(minD));fitScale(n);const W=n*DW,off=s=>diffDays(s,iso(minD))*DW;
   let months='';for(let d=new Date(minD.getFullYear(),minD.getMonth(),1);d<=maxD;d=new Date(d.getFullYear(),d.getMonth()+1,1)){const x=off(iso(d));months+=`<span style="left:${Math.max(x,0)+3}px">${mlabel(d)}</span><i style="position:absolute;left:${x}px;top:0;bottom:0;border-left:1px solid var(--line)"></i>`}
   const grid=`background-image:repeating-linear-gradient(90deg,transparent 0 ${7*DW-1}px,var(--line) ${7*DW-1}px ${7*DW}px)`;
   let rows='';
   S.teams.forEach(t=>{const tt=ts.filter(x=>x.teamId===t.id).sort((a,b)=>a.start.localeCompare(b.start));if(!tt.length)return;const s=stat[t.id];
-    rows+=`<div class="tl-r grp"><div class="tl-l" style="border-left:5px solid ${t.color}">${esc(t.name)} · ${pct(s.progress)}</div><div class="tl-lane" style="width:${W}px;${grid}">${s.fc?`<div class="tl-dia" style="left:${off(s.fc)-6}px" title="Forecast finish ${fmt(s.fc)}"></div>`:''}</div></div>`;
+    rows+=`<div class="tl-r grp"><div class="tl-l" style="width:${LW}px;border-left:5px solid ${t.color}">${esc(t.name)} · ${pct(s.progress)}</div><div class="tl-lane" style="width:${W}px;${grid}">${s.fc?`<div class="tl-dia" style="left:${off(s.fc)-6}px" title="Forecast finish ${fmt(s.fc)}"></div>`:''}</div></div>`;
     tt.forEach(k=>{const p=prog(k),late=k.status!=='done'&&k.due<td;
-      rows+=`<div class="tl-r"><div class="tl-l" title="${esc(k.title)}">${esc(k.title)}</div><div class="tl-lane" style="width:${W}px;${grid}">
-       <div class="tl-bar ${late?'late':''}" style="--tc:${t.color};left:${off(k.start)}px;width:${(diffDays(k.due,k.start)+1)*DW}px" data-act="editTask" data-id="${k.id}" title="${esc(k.title)} · ${fmt(k.start)} → ${fmt(k.due)} · ${p}%"><i style="width:${p}%"></i><span>${p}%</span></div></div></div>`});
+      rows+=`<div class="tl-r"><div class="tl-l" style="width:${LW}px" title="${esc(k.title)}">${esc(k.title)}</div><div class="tl-lane" style="width:${W}px;${grid}">
+       <div class="tl-bar ${late?'late':''}" style="--tc:${t.color};left:${off(k.start)}px;width:${(diffDays(k.due,k.start)+1)*DW}px" data-act="editTask" data-id="${k.id}" title="${esc(k.title)} · ${fmt(k.start)} → ${fmt(k.due)} · ${p}%"><i style="width:${p}%"></i><span>${DW*(diffDays(k.due,k.start)+1)>34?p+'%':''}</span></div></div></div>`});
   });
-  return bar+filterBar()+`<div class="tl" id="tl"><div class="tl-in" style="width:${LW+W}px"><div class="tl-h"><div class="tl-l">&nbsp;</div><div class="tl-lane" style="width:${W}px">${months}</div></div>${rows}<div class="tl-today" style="left:${LW+off(td)}px"></div></div></div>`;
+  return bar+filterBar()+`<div class="tl" id="tl"><div class="tl-in" style="width:${LW+W}px"><div class="tl-h"><div class="tl-l" style="width:${LW}px">&nbsp;</div><div class="tl-lane" style="width:${W}px">${months}</div></div>${rows}<div class="tl-today" style="left:${LW+off(td)}px"></div></div></div>`;
 }
-function afterTimeline(){const el=$('#tl');if(!el)return;const m=$('.tl-today',el);if(m)el.scrollLeft=Math.max(0,parseInt(m.style.left)-LW-250)}
+function afterTimeline(){const el=$('#tl');if(!el)return;const m=$('.tl-today',el);if(m)el.scrollLeft=tlFit?0:Math.max(0,parseInt(m.style.left)-LW-250)}
 
 /* ---------- PEOPLE ---------- */
 function people(){
@@ -467,11 +469,11 @@ function people(){
     const mem=S.members.filter(m=>m.teamId===t.id),ts=S.tasks.filter(x=>x.teamId===t.id),un=ts.filter(x=>!x.assigneeId||!member(x.assigneeId));
     return `<div class="card" style="border-top:4px solid ${t.color};margin-bottom:12px"><div class="filters" style="justify-content:space-between;margin-bottom:6px"><div><b style="font-size:15px">${esc(t.name)}</b> <span class="muted">· Lead: ${esc(t.lead||'not set')}</span></div>
      <div>${canEdit()?`<button class="btn sm" data-act="editTeam" data-id="${t.id}">Edit team</button> <button class="btn sm pri" data-act="newMember" data-id="${t.id}">+ Add member</button>`:''}</div></div>
-     <div class="scroll"><table><thead><tr><th>Member</th><th>Role</th><th>Open</th><th>Done</th><th>Load (14 d)</th><th>On-time</th><th>Est. accuracy</th><th></th></tr></thead><tbody>${
+     <div class="scroll"><table><thead><tr><th>Member</th><th class="hide-sm">Role</th><th>Open</th><th>Done</th><th>Load (14 d)</th><th>On-time</th><th class="hide-sm">Est. accuracy</th><th></th></tr></thead><tbody>${
       mem.map(m=>{const mt=ts.filter(x=>x.assigneeId===m.id),s=stats(mt),load=sum(mt.filter(x=>x.status!=='done'&&x.due<=t14),x=>x.est*(1-prog(x)/100)),u=load/cap;
-       return `<tr><td><span class="av">${esc(initials(m.name))}</span> ${esc(m.name)}</td><td>${esc(m.role||'')}</td><td>${s.open}</td><td>${s.done}</td>
+       return `<tr><td><span class="av">${esc(initials(m.name))}</span> ${esc(m.name)}</td><td class="hide-sm">${esc(m.role||'')}</td><td>${s.open}</td><td>${s.done}</td>
         <td><span class="util"><i style="width:${clamp(u,0,1)*100}%;background:${u>1?'var(--bad)':u>.8?'var(--warn)':'var(--ok)'}"></i></span>${Math.round(load)} h${u>1?' <span class="bad">overloaded</span>':''}</td>
-        <td>${pct(s.onTime)}</td><td>${pct(s.acc)}</td><td>${canEdit()?`<button class="btn sm" data-act="editMember" data-id="${m.id}">Edit</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="8" class="muted">No members yet.</td></tr>'}
+        <td>${pct(s.onTime)}</td><td class="hide-sm">${pct(s.acc)}</td><td>${canEdit()?`<button class="btn sm" data-act="editMember" data-id="${m.id}">Edit</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="8" class="muted">No members yet.</td></tr>'}
       ${un.length?`<tr><td colspan="8" class="warnc">${un.length} task(s) in this team have no assignee.</td></tr>`:''}</tbody></table></div></div>`}).join('');
 }
 
@@ -587,6 +589,7 @@ document.addEventListener('click',e=>{
    case 'goTeam':F.team=id;F.who='all';V='tasks';render();break;
    case 'fteam':F.team=id;F.who='all';render();break;
    case 'view':view=id;render();break;
+   case 'tlFit':tlFit=!tlFit;render();break;
    case 'closeModal':closeModal();break;
    case 'saveModal':if(onSave&&onSave()!==false){save();closeModal();render()}break;
    case 'delTask':case 'delMember':
