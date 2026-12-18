@@ -182,7 +182,125 @@ function workDaysIn(a,b){let n=0;if(!a||!b)return 0;for(let d=parse(a);d<=parse(
 const hpdFor=id=>{const t=team(id);return +t.hpd||+S.settings.hoursPerDay||5};
 function dueFromHours(startS,hours,hpd){const days=Math.max(1,Math.ceil(hours/Math.max(.5,hpd)));let d=parse(startS),n=0;for(let g=0;g<2000;g++){if(isWork(d)){n++;if(n>=days)return iso(d)}d=addDays(d,1)}return startS}
 const limitOf=t=>+t.limit||+t.est||0;
-const WRITE=new Set(['newTaskIn','newTeam','delTeam','newTask','delTask','delMember','newMember','editMember','editTeam','clearSample','loadSample','importText','saveModal']);
+/* ---------- predefined task templates (Braking & Safety is intentionally not included) ---------- */
+const TEMPLATES={
+ sus:{name:"Suspension & Steering",phases:[
+  {name:"1. Requirements & geometry",tasks:[
+   ["Define suspension & steering requirements (ride height, wheel travel, track, wheelbase, turning radius)",8,"high"],
+   ["Select suspension type and kinematic layout (e.g. double wishbone)",20,"high"],
+   ["Design suspension geometry: roll centre, camber, caster, toe, kingpin angle",24,"high"],
+   ["Ackermann steering geometry and turning-circle calculation",18,"high"]]},
+  {name:"2. Component sizing & selection",tasks:[
+   ["Spring rate and damper selection (ride frequency)",20,"high"],
+   ["Anti-roll bar sizing",12,"med"],
+   ["Steering rack and pinion selection, steering ratio",16,"high"],
+   ["Tie-rod and steering column design",16,"med"],
+   ["Wheel, hub, bearing and upright selection",16,"high"],
+   ["Tyre selection and tyre data collection",8,"med"]]},
+  {name:"3. Analysis",tasks:[
+   ["Load-case calculation (bump, braking, cornering)",14,"high"],
+   ["Stress analysis (FEA) of wishbones and upright",32,"high"],
+   ["Fatigue and factor-of-safety check",14,"med"],
+   ["Ride and handling simulation on rough-road profile",24,"med"]]},
+  {name:"4. Integration with other teams",tasks:[
+   ["Mounting interface with chassis (with Design team)",14,"high"],
+   ["Brake caliper and disc interface at the wheel (with Braking & Safety team)",8,"med"],
+   ["Steering wheel and column packaging (with Design team)",10,"med"]]},
+  {name:"5. Build & test",tasks:[
+   ["Manufacturing drawings and bill of materials",16,"high"],
+   ["Fabricate and assemble suspension and steering",40,"high"],
+   ["Wheel alignment set-up (camber, toe) and static check",10,"med"],
+   ["Steering lock-to-lock test and ride test",16,"high"]]}]},
+ des:{name:"Design",phases:[
+  {name:"1. Concept",tasks:[
+   ["Write the design brief (size, seating, users, constraints)",8,"high"],
+   ["Concept sketches and styling options",20,"med"],
+   ["Concept selection and design review",8,"med"],
+   ["Package layout: wheelbase, track, driver position, component space",20,"high"]]},
+  {name:"2. CAD & structure",tasks:[
+   ["Chassis / frame concept CAD",40,"high"],
+   ["Body shell and panel CAD",40,"med"],
+   ["Ergonomics and driver seating package",18,"med"],
+   ["Battery and motor packaging layout (with Powertrain team)",24,"high"],
+   ["Mounting points for suspension, steering and brakes (with other teams)",16,"high"]]},
+  {name:"3. Analysis",tasks:[
+   ["Chassis stiffness and strength analysis (FEA)",30,"high"],
+   ["Aerodynamic analysis (CFD) of the body shell",30,"med"],
+   ["Weight budget and centre-of-gravity estimate",14,"high"],
+   ["Material and manufacturing method selection",12,"med"]]},
+  {name:"4. Documentation & build",tasks:[
+   ["Complete assembly CAD with clash check",24,"high"],
+   ["Manufacturing drawings with tolerances (GD&T)",28,"high"],
+   ["Bill of materials and cost estimate",12,"med"],
+   ["Prototype build support and fit check",24,"med"],
+   ["Final styling, colour and branding",12,"low"],
+   ["Design review and sign-off",10,"high"]]}]},
+ pwr:{name:"Powertrain",phases:[
+  {name:"1. Targets & simulation",tasks:[
+   ["Define performance targets (top speed, range, gradeability, energy use)",8,"high"],
+   ["Drive-cycle energy demand simulation (QSS)",24,"high"],
+   ["Select powertrain architecture and power-split type",20,"high"],
+   ["Size components from the simulation results",16,"high"]]},
+  {name:"2. Components",tasks:[
+   ["Traction motor and inverter selection",24,"high"],
+   ["Battery pack sizing (series/parallel, capacity)",30,"high"],
+   ["Battery management system (BMS) selection",18,"high"],
+   ["Range-extender engine / generator sizing",28,"med"],
+   ["Transmission, gear ratio and driveline design",20,"med"],
+   ["Charging system and connector selection",12,"med"]]},
+  {name:"3. Control & integration",tasks:[
+   ["Energy-management strategy for the hybrid controller",40,"high"],
+   ["Regenerative energy-recovery model (with Braking & Safety team)",20,"high"],
+   ["Motor control and torque-request logic",24,"high"],
+   ["Thermal management for battery and motor",24,"med"],
+   ["Wiring and high-voltage layout with protection (fuses, contactors)",20,"high"]]},
+  {name:"4. Test & sign-off",tasks:[
+   ["Powertrain bench / dynamometer test plan",12,"high"],
+   ["Component bench tests (motor, battery)",24,"high"],
+   ["Integrated vehicle powertrain test",24,"high"],
+   ["Efficiency, range and regeneration results analysis",16,"med"],
+   ["Powertrain review and sign-off",8,"high"]]}]}
+};
+const tplFor=t=>TEMPLATES[t.id]?t.id:(/suspen|steer/i.test(t.name)?'sus':/design/i.test(t.name)?'des':/power|drive/i.test(t.name)?'pwr':null);
+const nextWork=ds=>{let d=parse(ds);for(let g=0;g<14&&!isWork(d);g++)d=addDays(d,1);return iso(d)};
+const tplFlat=tp=>{const o=[];tp.phases.forEach((ph,pi)=>ph.tasks.forEach(([title,h,p])=>o.push({pi,phase:ph.name,title,h,p})));return o};
+function templateModal(teamId){
+  const t0=teamId&&teamId!=='all'?S.teams.find(x=>x.id===teamId):null;
+  const key=(t0&&tplFor(t0))||'sus',defTeam=t0?t0.id:(S.teams.find(x=>tplFor(x)===key)||S.teams[0]||{}).id;
+  openModal(`<h2>Add tasks from a template</h2><div class="form">
+   <label class="fld">Template<select id="tp-key">${Object.entries(TEMPLATES).map(([k,v])=>`<option value="${k}" ${k===key?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
+   <label class="fld">Add to team<select id="tp-team">${S.teams.map(x=>`<option value="${x.id}" ${x.id===defTeam?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+   <label class="fld">First start date<input type="date" id="tp-start" value="${todayS()}"></label>
+   <label class="fld" style="justify-content:flex-end;color:var(--ink)"><span><input type="checkbox" id="tp-seq" checked> Schedule phases one after another (uses your working hours and days)</span></label>
+   <div class="fld full"><div class="filters" style="margin:0"><button type="button" class="btn sm" id="tp-all">Select all</button><button type="button" class="btn sm" id="tp-none">Select none</button><span class="muted" id="tp-count"></span></div></div>
+   <div class="fld full" id="tp-list" style="max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;color:var(--ink)"></div>
+   <div class="hint">Tasks are added as “To do” with no assignee. Hours are starting estimates: edit them, assign people and add costs afterwards. Tasks already in the team with the same title are skipped.</div>
+   <div class="err" id="tp-err"></div></div>
+   <div class="acts"><span class="sp"></span><button class="btn" data-act="closeModal">Cancel</button><button class="btn pri" data-act="saveModal">Add selected tasks</button></div>`,
+   ()=>{
+    const tp=TEMPLATES[$('#tp-key').value],tm=$('#tp-team').value,flat=tplFlat(tp);
+    const chosen=$$('.tp-c').filter(c=>c.checked).map(c=>flat[+c.dataset.i]);
+    if(!tm){$('#tp-err').textContent='Add a team first.';return false}
+    if(!chosen.length){$('#tp-err').textContent='Tick at least one task.';return false}
+    const hpd=hpdFor(tm),have=new Set(S.tasks.filter(x=>x.teamId===tm).map(x=>x.title.toLowerCase())),seq=$('#tp-seq').checked;
+    let cur=nextWork($('#tp-start').value||todayS()),pi=-1,pStart=cur,pEnd=cur,made=0,skip=0;
+    chosen.forEach(c=>{
+      if(c.pi!==pi){if(pi!==-1&&seq)cur=nextWork(iso(addDays(parse(pEnd),1)));pi=c.pi;pStart=cur;pEnd=cur}
+      if(have.has(c.title.toLowerCase())){skip++;return}
+      const due=dueFromHours(pStart,c.h,hpd);if(due>pEnd)pEnd=due;
+      S.tasks.push({id:uid(),title:c.title,teamId:tm,assigneeId:'',priority:c.p,status:'todo',start:pStart,due,est:c.h,actual:0,limit:0,cost:0,spent:0,progress:0,notes:'From template: '+tp.name+' - '+c.phase,startedOn:null,completedOn:null,created:todayS()});made++});
+    toast(made+' task'+(made===1?'':'s')+' added'+(skip?', '+skip+' skipped (already there)':'')+'. Now assign people and check the dates.');return true});
+  const count=()=>{const n=$$('.tp-c').filter(c=>c.checked).length,h=$$('.tp-c').filter(c=>c.checked).reduce((a,c)=>a+(+c.dataset.h||0),0);$('#tp-count').textContent=n+' selected · '+h+' h'};
+  const draw=()=>{const tp=TEMPLATES[$('#tp-key').value];let i=0;
+    $('#tp-list').innerHTML=tp.phases.map(ph=>`<div style="font-weight:700;margin:8px 0 2px">${esc(ph.name)}</div>`+ph.tasks.map(([n,h,p])=>`<label style="display:flex;gap:8px;align-items:flex-start;padding:2px 0;font-size:13px"><input type="checkbox" class="tp-c" data-i="${i++}" data-h="${h}" checked><span style="flex:1">${esc(n)}</span><span class="muted" style="white-space:nowrap">${h} h · ${pLabel(p)}</span></label>`).join('')).join('');
+    $$('.tp-c').forEach(c=>c.addEventListener('change',count));count()};
+  $('#tp-key').addEventListener('change',()=>{const k=$('#tp-key').value,m=S.teams.find(x=>tplFor(x)===k);if(m)$('#tp-team').value=m.id;draw()});
+  $('#tp-all').addEventListener('click',()=>{$$('.tp-c').forEach(c=>c.checked=true);count()});
+  $('#tp-none').addEventListener('click',()=>{$$('.tp-c').forEach(c=>c.checked=false);count()});
+  draw();
+}
+
+const WRITE=new Set(['tplOpen','newTaskIn','newTeam','delTeam','newTask','delTask','delMember','newMember','editMember','editTeam','clearSample','loadSample','importText','saveModal']);
 let storageOK=true,S,V='dashboard',view='board';
 const R={remote:false,repo:null,role:'local',token:'',user:'',sha:null,dirty:false,err:'',conflict:false,locked:false,loading:false,loadFailed:false,nodata:false,code:'',codeErr:'',enc:false,saved:'',lastText:'',preview:false};
 let F={team:'all',who:'all',prio:'all',q:'',late:false};
@@ -304,7 +422,7 @@ function filterBar(){
 
 /* ---------- DASHBOARD ---------- */
 function dashboard(){
-  if(!S.tasks.length)return `${sampleBanner()}<div class="card empty"><h2>${canEdit()?'No tasks yet':'No data has been shared yet'}</h2>${canEdit()?'<p>Add members under “Teams &amp; people”, then create your first task.</p><button class="btn pri" data-act="newTask">+ New task</button>':'<p>The project owner has not published the plan yet. Check back soon.</p>'}</div>`;
+  if(!S.tasks.length)return `${sampleBanner()}<div class="card empty"><h2>${canEdit()?'No tasks yet':'No data has been shared yet'}</h2>${canEdit()?'<p>Add members under “Teams &amp; people”, then create your first task.</p><button class="btn pri" data-act="newTask">+ New task</button> <button class="btn" data-act="tplOpen" data-id="all">Add tasks from a template</button>':'<p>The project owner has not published the plan yet. Check back soon.</p>'}</div>`;
   const A=stats(S.tasks),td=todayS();
   const ts=S.teams.map(t=>({t,s:stats(S.tasks.filter(x=>x.teamId===t.id))}));
   let dl='';
@@ -425,7 +543,7 @@ function throughput(){
 function tasksView(){
   const ts=filt();
   const head=`<div class="filters" style="justify-content:space-between"><h2 style="margin:0">Tasks <span class="muted" style="font-size:13px">(${ts.length})</span></h2>
-   <div><button class="pill ${view==='board'?'on':''}" data-act="view" data-id="board">Board</button> <button class="pill ${view==='list'?'on':''}" data-act="view" data-id="list">List</button></div></div>`;
+   <div>${canEdit()?`<button class="pill" data-act="tplOpen" data-id="${F.team}">Add from template</button> `:''}<button class="pill ${view==='board'?'on':''}" data-act="view" data-id="board">Board</button> <button class="pill ${view==='list'?'on':''}" data-act="view" data-id="list">List</button></div></div>`;
   if(view==='list')return head+filterBar()+listView(ts);
   return head+filterBar()+`<div class="board">${STATUSES.map(([k,l])=>{const c=ts.filter(t=>t.status===k);
     return `<div class="col" data-status="${k}"><h4><span>${l}</span><span>${canEdit()?`<button class="btn sm" data-act="newTaskIn" data-id="${k}" title="Add task to ${l}">+</button> `:''}${c.length}</span></h4>${c.sort((a,b)=>a.due.localeCompare(b.due)).map(card).join('')}</div>`}).join('')}</div>
@@ -478,7 +596,7 @@ function people(){
   S.teams.map(t=>{
     const cap=Math.max(1,hpdFor(t.id)*workDaysIn(td,t14)),mem=S.members.filter(m=>m.teamId===t.id),ts=S.tasks.filter(x=>x.teamId===t.id),un=ts.filter(x=>!x.assigneeId||!member(x.assigneeId));
     return `<div class="card" style="border-top:4px solid ${t.color};margin-bottom:12px"><div class="filters" style="justify-content:space-between;margin-bottom:6px"><div><b style="font-size:15px">${esc(t.name)}</b> <span class="muted">· Lead: ${esc(t.lead||'not set')} · ${hpdFor(t.id)} h/day · capacity ${Math.round(cap)} h / 2 weeks</span></div>
-     <div>${canEdit()?`<button class="btn sm" data-act="editTeam" data-id="${t.id}">Edit team</button> <button class="btn sm pri" data-act="newMember" data-id="${t.id}">+ Add member</button>`:''}</div></div>
+     <div>${canEdit()?`${tplFor(t)?`<button class="btn sm" data-act="tplOpen" data-id="${t.id}">Load template tasks</button> `:''}<button class="btn sm" data-act="editTeam" data-id="${t.id}">Edit team</button> <button class="btn sm pri" data-act="newMember" data-id="${t.id}">+ Add member</button>`:''}</div></div>
      <div class="scroll"><table><thead><tr><th>Member</th><th class="hide-sm">Role</th><th>Open</th><th>Done</th><th>Load (14 d)</th><th>On-time</th><th class="hide-sm">Est. accuracy</th><th></th></tr></thead><tbody>${
       mem.map(m=>{const mt=ts.filter(x=>x.assigneeId===m.id),s=stats(mt),load=sum(mt.filter(x=>x.status!=='done'&&x.due<=t14),x=>x.est*(1-prog(x)/100)),u=load/cap;
        return `<tr><td><span class="av">${esc(initials(m.name))}</span> ${esc(m.name)}</td><td class="hide-sm">${esc(m.role||'')}</td><td>${s.open}</td><td>${s.done}</td>
@@ -612,6 +730,7 @@ document.addEventListener('click',e=>{
    case 'newTask':taskModal(null,F.team);break;
    case 'newTaskIn':taskModal(null,F.team,id);break;
    case 'newTeam':teamModal(null);break;
+   case 'tplOpen':templateModal(id);break;
    case 'delTeam':{if(armed!==a){armed=a;a.textContent='Click again to delete team';break}armed=null;const tm=S.teams.find(x=>x.id===id);if(S.tasks.some(x=>x.teamId===id)){toast('Move or delete this team\u2019s tasks first.');break}S.members=S.members.filter(m=>m.teamId!==id);S.teams=S.teams.filter(x=>x.id!==id);if(F.team===id)F.team='all';save();closeModal();render();break}
    case 'editTask':taskModal(id);break;
    case 'goTeam':F.team=id;F.who='all';V='tasks';render();break;
