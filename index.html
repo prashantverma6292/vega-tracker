@@ -175,7 +175,14 @@ const pLabel=k=>(PRIOS.find(s=>s[0]===k)||[,k])[1];
 
 /* ---------- state & storage ---------- */
 const KEY='vega-tracker-v1';
-const WRITE=new Set(['newTask','delTask','delMember','newMember','editMember','editTeam','clearSample','loadSample','importText','saveModal']);
+const DAYN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],PALETTE=['#c2410c','#0e7490','#a16207','#be185d','#4d7c0f','#7c3aed','#475569'];
+const wdays=()=>((S&&S.settings&&S.settings.workDays)||[1,2,3,4,5]);
+const isWork=d=>wdays().includes(d.getDay());
+function workDaysIn(a,b){let n=0;if(!a||!b)return 0;for(let d=parse(a);d<=parse(b);d=addDays(d,1))if(isWork(d))n++;return n}
+const hpdFor=id=>{const t=team(id);return +t.hpd||+S.settings.hoursPerDay||5};
+function dueFromHours(startS,hours,hpd){const days=Math.max(1,Math.ceil(hours/Math.max(.5,hpd)));let d=parse(startS),n=0;for(let g=0;g<2000;g++){if(isWork(d)){n++;if(n>=days)return iso(d)}d=addDays(d,1)}return startS}
+const limitOf=t=>+t.limit||+t.est||0;
+const WRITE=new Set(['newTaskIn','newTeam','delTeam','newTask','delTask','delMember','newMember','editMember','editTeam','clearSample','loadSample','importText','saveModal']);
 let storageOK=true,S,V='dashboard',view='board';
 const R={remote:false,repo:null,role:'local',token:'',user:'',sha:null,dirty:false,err:'',conflict:false,locked:false,loading:false,loadFailed:false,nodata:false,code:'',codeErr:'',enc:false,saved:'',lastText:'',preview:false};
 let F={team:'all',who:'all',prio:'all',q:'',late:false};
@@ -236,7 +243,7 @@ function seed(){
 }
 function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(d&&d.teams&&d.tasks)return d}}catch(e){storageOK=false}return null}
 function save(){if(R.remote){if(canEdit())schedulePublish();return}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}}
-function normalize(d){d.settings=Object.assign({hoursPerDay:5,deadline:'',funds:0,currency:'\u20b9'},d.settings||{});d.members=d.members||[];d.teams.forEach(t=>{if(t.fund==null)t.fund=0});d.tasks.forEach(t=>{if(t.cost==null)t.cost=0;if(t.spent==null)t.spent=0});return d}
+function normalize(d){d.settings=Object.assign({hoursPerDay:5,deadline:'',funds:0,currency:'\u20b9',workDays:[1,2,3,4,5]},d.settings||{});if(!Array.isArray(d.settings.workDays)||!d.settings.workDays.length)d.settings.workDays=[1,2,3,4,5];d.members=d.members||[];d.teams.forEach(t=>{if(t.fund==null)t.fund=0;if(t.hpd==null)t.hpd=0;if(!t.short)t.short=String(t.name||'?').slice(0,3).toUpperCase()});d.tasks.forEach(t=>{if(t.limit==null)t.limit=0;if(t.cost==null)t.cost=0;if(t.spent==null)t.spent=0});return d}
 
 /* ---------- lookups ---------- */
 const team=id=>S.teams.find(t=>t.id===id)||{name:'?',short:'?',color:'#888',lead:''};
@@ -264,9 +271,10 @@ function stats(tasks){
   const fc=open.length&&vel>0?iso(addDays(T,Math.ceil(remaining/vel))):null;
   const slip=fc&&pf?diffDays(fc,pf):null;
   const state=!tasks.length?'nodata':!open.length?'complete':fc==null?'nodata':slip<=0?'ontrack':slip<=7?'risk':'behind';
+  const hu=sum(tasks,t=>t.actual),hl=sum(tasks,t=>limitOf(t)),overLimit=open.filter(t=>(+t.actual||0)>limitOf(t)&&limitOf(t)>0);
   const bac=sum(tasks,t=>t.cost),ac=sum(tasks,t=>t.spent),evc=sum(tasks,t=>(+t.cost||0)*prog(t)/100);
   const cpi=ac>0&&evc>0?clamp(evc/ac,0.5,2):null,eac=ac+Math.max(0,bac-evc)/(cpi||1);
-  return {bac,ac,evc,cpi,eac,span,n:tasks.length,done:done.length,open:open.length,inprog:tasks.filter(t=>t.status==='in_progress').length,est,ev,pv,
+  return {hu,hl,overLimit,bac,ac,evc,cpi,eac,span,n:tasks.length,done:done.length,open:open.length,inprog:tasks.filter(t=>t.status==='in_progress').length,est,ev,pv,
     progress:est?ev/est:0,plan:est?pv/est:0,overdue,soon,blocked,onTime,acc,cycle,remaining,vel,pf,fc,slip,state,spi:pv>0?ev/pv:null};
 }
 const STATE_TXT={ontrack:'On track',risk:'At risk',behind:'Behind',complete:'Complete',nodata:'No pace data'};
@@ -302,7 +310,7 @@ function dashboard(){
   let dl='';
   if(S.settings.deadline&&A.fc){const d=diffDays(A.fc,S.settings.deadline);
     dl=`<div class="banner ${d>0?'badb':''}"><b>Project deadline ${fmt(S.settings.deadline)}</b><span class="sp">Forecast finish at current pace: <b>${fmt(A.fc)}</b> — ${d>0?`<span class="bad">${d} days after the deadline</span>`:`<span class="okc">${-d} days before the deadline</span>`}.</span></div>`}
-  const att=S.tasks.filter(t=>t.status!=='done'&&(t.due<td||t.status==='blocked'||diffDays(t.due,td)<=7)).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,10);
+  const att=S.tasks.filter(t=>t.status!=='done'&&(t.due<td||t.status==='blocked'||diffDays(t.due,td)<=7||(+t.actual||0)>limitOf(t))).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,10);
   return `${sampleBanner()}${dl}
   <div class="kpis">
    <div class="card kpi"><div class="l">Overall progress</div><div class="v">${pct(A.progress)}</div><div class="s">Planned by today: ${pct(A.plan)}</div></div>
@@ -324,6 +332,8 @@ function dashboard(){
     <div class="row"><span>Schedule index (SPI)</span><span class="${s.spi!=null&&s.spi<.9?'bad':''}">${s.spi==null?'–':s.spi.toFixed(2)}</span></div>
     <div class="row"><span>On-time · est. accuracy</span><span>${pct(s.onTime)} · ${pct(s.acc)}</span></div>
     <div class="row"><span>Avg. task cycle time</span><span>${s.cycle==null?'–':s.cycle.toFixed(0)+' days'}</span></div>
+    <div class="row"><span>Hours used / time limit</span><span class="${s.overLimit.length?'bad':''}">${Math.round(s.hu)} / ${Math.round(s.hl)} h${s.overLimit.length?` · ${s.overLimit.length} over`:''}</span></div>
+    <div class="row"><span>Working hours</span><span>${hpdFor(t.id)} h/day</span></div>
     <div class="row"><span>Pace</span><span>${s.vel?s.vel.toFixed(1)+' h/day':'–'}</span></div>
     <div class="row"><span>Cost: spent / forecast${t.fund?' / funds':''}</span><span class="${t.fund&&s.eac>t.fund?'bad':''}">${compact(s.ac)} / ${compact(s.eac)}${t.fund?' / '+compact(t.fund):''}</span></div>
     <div class="row"><span>Forecast finish</span><span><b>${s.state==='complete'?'Complete':fmt(s.fc)}</b>${s.slip!=null?` <span class="${s.slip>0?'bad':'okc'}">(${s.slip>0?'+':''}${s.slip}d vs plan)</span>`:''}</span></div>
@@ -418,7 +428,7 @@ function tasksView(){
    <div><button class="pill ${view==='board'?'on':''}" data-act="view" data-id="board">Board</button> <button class="pill ${view==='list'?'on':''}" data-act="view" data-id="list">List</button></div></div>`;
   if(view==='list')return head+filterBar()+listView(ts);
   return head+filterBar()+`<div class="board">${STATUSES.map(([k,l])=>{const c=ts.filter(t=>t.status===k);
-    return `<div class="col" data-status="${k}"><h4><span>${l}</span><span>${c.length}</span></h4>${c.sort((a,b)=>a.due.localeCompare(b.due)).map(card).join('')}</div>`}).join('')}</div>
+    return `<div class="col" data-status="${k}"><h4><span>${l}</span><span>${canEdit()?`<button class="btn sm" data-act="newTaskIn" data-id="${k}" title="Add task to ${l}">+</button> `:''}${c.length}</span></h4>${c.sort((a,b)=>a.due.localeCompare(b.due)).map(card).join('')}</div>`}).join('')}</div>
     <p class="muted" style="font-size:12px">Drag a card to another column to change its status. Moving to “Done” stamps today as the completion date.</p>`;
 }
 function card(t){
@@ -428,7 +438,7 @@ function card(t){
    <div class="meta"><span class="tag" style="--tc:${tm.color}">${esc(tm.short)}</span>${m?`<span class="av" title="${esc(m.name)}">${esc(initials(m.name))}</span>${esc(m.name)}`:'<span>Unassigned</span>'}
     <span class="pr ${t.priority}" title="${pLabel(t.priority)} priority"></span></div>
    ${p>0&&t.status!=='done'?`<div class="bar" style="--tc:${tm.color}"><i style="width:${p}%"></i></div>`:''}
-   <div class="meta" style="margin-top:5px"><span class="due ${dueCls(t)}">${t.status==='done'?'Done '+fmt(t.completedOn):dueTxt(t)}</span><span style="margin-left:auto">${t.actual||0}/${t.est} h</span></div></div>`;
+   <div class="meta" style="margin-top:5px"><span class="due ${dueCls(t)}">${t.status==='done'?'Done '+fmt(t.completedOn):dueTxt(t)}</span><span style="margin-left:auto" class="${(+t.actual||0)>limitOf(t)&&t.status!=='done'?'bad':''}" title="hours used / time limit">${t.actual||0}/${limitOf(t)} h</span></div></div>`;
 }
 function listView(ts){
   if(!ts.length)return '<div class="card empty">No tasks match these filters.</div>';
@@ -463,11 +473,11 @@ function afterTimeline(){const el=$('#tl');if(!el)return;const m=$('.tl-today',e
 
 /* ---------- PEOPLE ---------- */
 function people(){
-  const hpd=+S.settings.hoursPerDay||5,cap=hpd*10,td=todayS(),t14=iso(addDays(todayD(),14));
-  return `<div class="filters" style="justify-content:space-between"><h2 style="margin:0">Teams &amp; people</h2><span class="muted">Load = remaining hours of open tasks due within 14 days (or already overdue) vs ${cap} h capacity (${hpd} productive h × 10 working days)</span></div>`+
+  const td=todayS(),t14=iso(addDays(todayD(),14));
+  return `<div class="filters" style="justify-content:space-between"><h2 style="margin:0">Teams &amp; people</h2><span class="muted">Load = remaining hours of open tasks due in the next 14 days (or overdue) vs capacity = working hours per day × working days in those 14 days</span>${canEdit()?'<button class="btn pri sm" data-act="newTeam">+ Add team</button>':''}</div>`+
   S.teams.map(t=>{
-    const mem=S.members.filter(m=>m.teamId===t.id),ts=S.tasks.filter(x=>x.teamId===t.id),un=ts.filter(x=>!x.assigneeId||!member(x.assigneeId));
-    return `<div class="card" style="border-top:4px solid ${t.color};margin-bottom:12px"><div class="filters" style="justify-content:space-between;margin-bottom:6px"><div><b style="font-size:15px">${esc(t.name)}</b> <span class="muted">· Lead: ${esc(t.lead||'not set')}</span></div>
+    const cap=Math.max(1,hpdFor(t.id)*workDaysIn(td,t14)),mem=S.members.filter(m=>m.teamId===t.id),ts=S.tasks.filter(x=>x.teamId===t.id),un=ts.filter(x=>!x.assigneeId||!member(x.assigneeId));
+    return `<div class="card" style="border-top:4px solid ${t.color};margin-bottom:12px"><div class="filters" style="justify-content:space-between;margin-bottom:6px"><div><b style="font-size:15px">${esc(t.name)}</b> <span class="muted">· Lead: ${esc(t.lead||'not set')} · ${hpdFor(t.id)} h/day · capacity ${Math.round(cap)} h / 2 weeks</span></div>
      <div>${canEdit()?`<button class="btn sm" data-act="editTeam" data-id="${t.id}">Edit team</button> <button class="btn sm pri" data-act="newMember" data-id="${t.id}">+ Add member</button>`:''}</div></div>
      <div class="scroll"><table><thead><tr><th>Member</th><th class="hide-sm">Role</th><th>Open</th><th>Done</th><th>Load (14 d)</th><th>On-time</th><th class="hide-sm">Est. accuracy</th><th></th></tr></thead><tbody>${
       mem.map(m=>{const mt=ts.filter(x=>x.assigneeId===m.id),s=stats(mt),load=sum(mt.filter(x=>x.status!=='done'&&x.due<=t14),x=>x.est*(1-prog(x)/100)),u=load/cap;
@@ -483,13 +493,14 @@ function settings(){
   return `<h2>Settings &amp; data</h2>${accessCard()}
   <div class="grid2">
    <div class="card"><h3>Planning settings</h3><div class="form">
-     <label class="fld">Productive hours per person per day<input type="number" id="s-hpd" min="1" max="12" step="0.5" value="${S.settings.hoursPerDay}" ${ro}></label>
+     <label class="fld">Working hours per person per day (default for all teams)<input type="number" id="s-hpd" min="1" max="16" step="0.5" value="${S.settings.hoursPerDay}" ${ro}></label>
      <label class="fld">Project deadline (optional)<input type="date" id="s-dl" value="${esc(S.settings.deadline)}" ${ro}></label>
      <label class="fld">Total funds available<input type="number" id="s-funds" min="0" step="1000" value="${S.settings.funds||0}" ${ro}></label>
+     <div class="fld full">Working days<div class="filters" style="margin:2px 0 0">${[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" id="s-wd-${d}" ${wdays().includes(d)?'checked':''} ${ro}> ${DAYN[d]}</label>`).join('')}</div></div>
      <label class="fld">Currency symbol<input id="s-cur" maxlength="4" value="${esc(S.settings.currency||'\u20b9')}" ${ro}></label></div>
-     <p class="muted">Used for workload and the “expected duration” hint on tasks, and for the deadline check on the dashboard.</p></div>
+     <p class="muted">Working hours and working days decide the “time needed” hint, the suggested due date, and each person’s capacity. A single team can use different hours: open Teams &amp; people → Edit team.</p></div>
    <div class="card"><h3>Sample data</h3><p class="muted">${S.sample?'Sample data is loaded.':'Your own data is loaded.'}</p>
-     ${canEdit()?`<button class="btn" data-act="clearSample">Remove all tasks &amp; members (keep 4 teams)</button> <button class="btn" data-act="loadSample">Load sample data</button>`:'<span class="muted">Only editors can change the data.</span>'}<div id="s-msg" class="muted" style="margin-top:8px"></div></div></div>
+     ${canEdit()?`<button class="btn" data-act="clearSample">Remove all tasks &amp; members (keep the teams)</button> <button class="btn" data-act="loadSample">Load sample data</button>`:'<span class="muted">Only editors can change the data.</span>'}<div id="s-msg" class="muted" style="margin-top:8px"></div></div></div>
   <div class="card"><h3>Backup, sharing &amp; import</h3>
    <p class="muted">${R.remote?'The shared plan is stored in the GitHub repository (data.json). Export makes a local backup copy.':'Data is stored in this browser. To share the same plan with other managers or move browsers, export it and import it there.'}</p>
    <button class="btn" data-act="exportJson">Export JSON</button> <button class="btn" data-act="exportCsv">Export tasks as CSV (Excel)</button>
@@ -503,8 +514,8 @@ let onSave=null;
 function openModal(html,save){$('#modal').innerHTML=`<div class="overlay" data-act="backdrop"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;onSave=save;const f=$('#modal input,#modal select');f&&f.focus()}
 function closeModal(){$('#modal').innerHTML='';onSave=null}
 const opt=(list,sel)=>list.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
-function taskModal(id,presetTeam){
-  const t=id?S.tasks.find(x=>x.id===id):{title:'',teamId:presetTeam&&presetTeam!=='all'?presetTeam:S.teams[0].id,assigneeId:'',priority:'med',status:'todo',start:todayS(),due:iso(addDays(todayD(),14)),est:8,actual:0,cost:0,spent:0,progress:0,notes:''};
+function taskModal(id,presetTeam,presetStatus){
+  const t=id?S.tasks.find(x=>x.id===id):{title:'',teamId:presetTeam&&presetTeam!=='all'?presetTeam:S.teams[0].id,assigneeId:'',priority:'med',status:presetStatus||'todo',start:todayS(),due:iso(addDays(todayD(),14)),est:8,actual:0,limit:0,cost:0,spent:0,progress:0,notes:''};
   const memOpts=tid=>`<option value="">Unassigned</option>`+S.members.filter(m=>m.teamId===tid).map(m=>`<option value="${m.id}" ${m.id===t.assigneeId?'selected':''}>${esc(m.name)}</option>`).join('');
   openModal(`<h2>${id?'Edit task':'New task'}</h2><div class="form">
    <label class="fld full">Title<input id="k-title" value="${esc(t.title)}"></label>
@@ -516,10 +527,12 @@ function taskModal(id,presetTeam){
    <label class="fld">Due date<input type="date" id="k-due" value="${t.due}"></label>
    <label class="fld">Estimated hours<input type="number" id="k-est" min="0" step="0.5" value="${t.est}"></label>
    <label class="fld">Actual hours spent so far<input type="number" id="k-act" min="0" step="0.5" value="${t.actual||0}"></label>
+   <label class="fld">Time limit in hours (optional)<input type="number" id="k-limit" min="0" step="0.5" value="${t.limit||''}" placeholder="same as estimate"></label>
    <label class="fld">Planned cost (${esc(cur())})<input type="number" id="k-cost" min="0" step="100" value="${t.cost||0}"></label>
    <label class="fld">Actual cost so far (${esc(cur())})<input type="number" id="k-spent" min="0" step="100" value="${t.spent||0}"></label>
    <label class="fld full"><span>Progress: <b id="k-pv">${prog(t)}</b>%</span><input type="range" id="k-prog" min="0" max="100" step="5" value="${prog(t)}"></label>
    <label class="fld full">Notes / blockers<textarea id="k-notes" rows="2">${esc(t.notes||'')}</textarea></label>
+   <div class="fld full"><button type="button" class="btn sm" id="k-auto" style="align-self:flex-start">Set due date from working hours</button></div>
    <div class="hint" id="k-hint"></div><div class="err" id="k-err"></div></div>
    <div class="acts">${id?'<button class="btn bad" data-act="delTask" data-id="'+id+'">Delete</button>':''}<span class="sp"></span><button class="btn" data-act="closeModal">Cancel</button><button class="btn pri" data-act="saveModal">Save</button></div>`,
    ()=>{
@@ -528,17 +541,18 @@ function taskModal(id,presetTeam){
     if(!title)return e('Give the task a title.');if(!start||!due)return e('Start and due dates are required.');if(due<start)return e('Due date is before the start date.');
     if(!(est>=0)||!(act>=0))return e('Hours must be zero or more.');
     const o=id?t:{id:uid(),created:todayS()};
-    Object.assign(o,{title,teamId:g('k-team'),assigneeId:g('k-who'),priority:g('k-prio'),start,due,est,actual:act,cost:Math.max(0,+g('k-cost')||0),spent:Math.max(0,+g('k-spent')||0),progress:+g('k-prog'),notes:g('k-notes')});
+    Object.assign(o,{title,teamId:g('k-team'),assigneeId:g('k-who'),priority:g('k-prio'),start,due,est,actual:act,limit:Math.max(0,+g('k-limit')||0),cost:Math.max(0,+g('k-cost')||0),spent:Math.max(0,+g('k-spent')||0),progress:+g('k-prog'),notes:g('k-notes')});
     applyStatus(o,g('k-status'),id?t.status:'todo',!id);
     if(!id)S.tasks.push(o);return true});
-  const upd=()=>{const tm=$('#k-team').value,est=+$('#k-est').value||0,r=ratioFor(tm),hpd=+S.settings.hoursPerDay||5,days=Math.ceil(est*r/hpd);
-    const win=diffDays($('#k-due').value,$('#k-start').value)+1;const wd=Math.max(0,Math.round(win*5/7));
-    $('#k-hint').innerHTML=`<b>Time needed:</b> ${est} h estimate × ${r.toFixed(2)} (this team's actual÷estimate history) ≈ ${Math.round(est*r)} h → about <b>${days} working day${days===1?'':'s'}</b> for one person at ${hpd} h/day. `+
-      (win>0?`Window set: ${wd} working days — ${days>wd?'<span class="bad">tight, consider a later due date or more people.</span>':'<span class="okc">fits.</span>'}`:'')};
+  const upd=()=>{const tm=$('#k-team').value,est=+$('#k-est').value||0,lim=+$('#k-limit').value||0,r=ratioFor(tm),hpd=hpdFor(tm),st=$('#k-start').value,du=$('#k-due').value;
+    const need=lim||est*r,days=Math.ceil(need/hpd),wd=workDaysIn(st,du),dn=wdays().map(d=>DAYN[d]).join(', ');
+    $('#k-hint').innerHTML=`<b>Time needed:</b> ${lim?`your time limit of ${lim} h`:`${est} h estimate × ${r.toFixed(2)} (this team's past actual÷estimate)`} ≈ ${Math.round(need)} h → about <b>${days} working day${days===1?'':'s'}</b> for one person at ${hpd} h/day (working days: ${dn}). `+
+      (du>=st?`Window set: ${wd} working days — ${days>wd?'<span class="bad">tight; extend the due date or add people.</span>':'<span class="okc">fits.</span>'} Earliest finish: <b>${fmt(dueFromHours(st,need,hpd))}</b>.`:'')};
+  $('#k-auto').addEventListener('click',()=>{const tm=$('#k-team').value,lim=+$('#k-limit').value||0,est=+$('#k-est').value||0;$('#k-due').value=dueFromHours($('#k-start').value,lim||est*ratioFor(tm),hpdFor(tm));upd()});
   $('#k-team').addEventListener('change',()=>{$('#k-who').innerHTML=memOpts($('#k-team').value);upd()});
-  ['k-est','k-start','k-due'].forEach(i=>$('#'+i).addEventListener('input',upd));
+  ['k-est','k-start','k-due','k-limit'].forEach(i=>$('#'+i).addEventListener('input',upd));
   $('#k-prog').addEventListener('input',()=>$('#k-pv').textContent=$('#k-prog').value);upd();
-  if(!canEdit()){$$('#modal input,#modal select,#modal textarea').forEach(e=>e.disabled=true);$('#modal .acts').innerHTML='<span class="sp"></span><button class="btn" data-act="closeModal">Close</button>';$('#modal h2').textContent='Task details (view only)'}
+  if(!canEdit()){$$('#modal input,#modal select,#modal textarea').forEach(e=>e.disabled=true);$('#k-auto').remove();$('#modal .acts').innerHTML='<span class="sp"></span><button class="btn" data-act="closeModal">Close</button>';$('#modal h2').textContent='Task details (view only)'}
 }
 function applyStatus(t,ns,old,isNew){
   const td=todayS();t.status=ns;
@@ -558,10 +572,21 @@ function memberModal(id,teamId){
     if(/lead/i.test(o.role)){const tm=team(o.teamId);if(!tm.lead)tm.lead=name}return true});
 }
 function teamModal(id){
-  const t=team(id);
-  openModal(`<h2>Edit team</h2><div class="form"><label class="fld">Team name<input id="t-name" value="${esc(t.name)}"></label><label class="fld">Team lead<select id="t-lead"><option value="">Not set</option>${S.members.filter(m=>m.teamId===id).map(m=>`<option ${m.name===t.lead?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label class="fld">Funds allocated (${esc(cur())}<input type="number" id="t-fund" min="0" step="1000" value="${t.fund||0}"></label></div>
-   <div class="acts"><span class="sp"></span><button class="btn" data-act="closeModal">Cancel</button><button class="btn pri" data-act="saveModal">Save</button></div>`,
-   ()=>{t.name=$('#t-name').value.trim()||t.name;t.lead=$('#t-lead').value;t.fund=Math.max(0,+$('#t-fund').value||0);return true});
+  const isNew=!id,t=isNew?{name:'',short:'',color:PALETTE[S.teams.length%PALETTE.length],lead:'',fund:0,hpd:0}:team(id);
+  const mem=S.members.filter(m=>m.teamId===id);
+  openModal(`<h2>${isNew?'Add team':'Edit team'}</h2><div class="form">
+   <label class="fld">Team name<input id="t-name" value="${esc(t.name)}" placeholder="e.g. Electronics &amp; Controls"></label>
+   <label class="fld">Short code (3-4 letters)<input id="t-short" maxlength="4" value="${esc(t.short)}"></label>
+   <label class="fld">Team lead<select id="t-lead"><option value="">${isNew?'Set after adding members':'Not set'}</option>${mem.map(m=>`<option ${m.name===t.lead?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>
+   <label class="fld">Colour<input type="color" id="t-color" value="${esc(t.color)}" style="height:34px;padding:2px"></label>
+   <label class="fld">Funds allocated (${esc(cur())})<input type="number" id="t-fund" min="0" step="1000" value="${t.fund||0}"></label>
+   <label class="fld">Working hours per day for this team<input type="number" id="t-hpd" min="0" max="16" step="0.5" value="${t.hpd||''}" placeholder="default (${S.settings.hoursPerDay})"></label>
+   <div class="err" id="t-err"></div></div>
+   <div class="acts">${isNew?'':`<button class="btn bad" data-act="delTeam" data-id="${id}">Delete team</button>`}<span class="sp"></span><button class="btn" data-act="closeModal">Cancel</button><button class="btn pri" data-act="saveModal">${isNew?'Add team':'Save'}</button></div>`,
+   ()=>{const name=$('#t-name').value.trim();if(!name){$('#t-err').textContent='Give the team a name.';return false}
+    const o=isNew?{id:'t_'+uid(),lead:''}:t;
+    Object.assign(o,{name,short:($('#t-short').value.trim()||name.slice(0,3)).toUpperCase().slice(0,4),color:$('#t-color').value,lead:isNew?'':$('#t-lead').value,fund:Math.max(0,+$('#t-fund').value||0),hpd:Math.max(0,+$('#t-hpd').value||0)});
+    if(isNew)S.teams.push(o);return true});
 }
 
 /* ---------- events ---------- */
@@ -585,6 +610,9 @@ document.addEventListener('click',e=>{
    case 'exitPreview':R.preview=false;render();break;
    case 'nav':V=a.dataset.view;render();break;
    case 'newTask':taskModal(null,F.team);break;
+   case 'newTaskIn':taskModal(null,F.team,id);break;
+   case 'newTeam':teamModal(null);break;
+   case 'delTeam':{if(armed!==a){armed=a;a.textContent='Click again to delete team';break}armed=null;const tm=S.teams.find(x=>x.id===id);if(S.tasks.some(x=>x.teamId===id)){toast('Move or delete this team\u2019s tasks first.');break}S.members=S.members.filter(m=>m.teamId!==id);S.teams=S.teams.filter(x=>x.id!==id);if(F.team===id)F.team='all';save();closeModal();render();break}
    case 'editTask':taskModal(id);break;
    case 'goTeam':F.team=id;F.who='all';V='tasks';render();break;
    case 'fteam':F.team=id;F.who='all';render();break;
@@ -609,8 +637,9 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   const i=e.target.id;
-  if(/^s-(hpd|dl|funds|cur|file)$/.test(i)&&!canEdit()){noEdit();return}
+  if(/^s-(hpd|dl|funds|cur|file|wd-\d)$/.test(i)&&!canEdit()){noEdit();return}
   if(i==='f-who'){F.who=e.target.value;render()}else if(i==='f-prio'){F.prio=e.target.value;render()}else if(i==='f-late'){F.late=e.target.checked;render()}
+  else if(/^s-wd-\d$/.test(i)){const d=+i.slice(-1),w=new Set(wdays());e.target.checked?w.add(d):w.delete(d);if(!w.size){w.add(d);e.target.checked=true;toast('Keep at least one working day.')}S.settings.workDays=[...w].sort();save()}
   else if(i==='s-hpd'){S.settings.hoursPerDay=Math.max(1,+e.target.value||5);save()}else if(i==='s-dl'){S.settings.deadline=e.target.value;save()}else if(i==='s-funds'){S.settings.funds=Math.max(0,+e.target.value||0);save()}else if(i==='s-cur'){S.settings.currency=e.target.value.trim()||'\u20b9';save()}
   else if(i==='s-file'&&e.target.files[0]){const r=new FileReader();r.onload=()=>importJson(String(r.result));r.readAsText(e.target.files[0])}
 });
