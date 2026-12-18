@@ -115,6 +115,14 @@ tr.click{cursor:pointer}tr.click:hover{background:var(--soft)}
 textarea.data{width:100%;min-height:130px;font:12px/1.4 ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}
 .tag{font-size:10.5px;font-weight:700;padding:0 6px;border-radius:4px;background:var(--tc);color:#fff}
 .empty{padding:40px;text-align:center;color:var(--muted)}
+#role{font-size:12px;padding:4px 10px;border-radius:999px;display:flex;align-items:center;gap:6px}
+#role i{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+#role.ed i{background:var(--ok)}#role.vw i{background:var(--warn)}#role.er i{background:var(--bad)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;z-index:80;max-width:90vw;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.lock{max-width:460px;margin:60px auto;text-align:center}
+.lock input{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:200px}
+.fld input:disabled,.fld select:disabled,.fld textarea:disabled{opacity:.75;cursor:not-allowed}
+.accs p{margin:6px 0}.accs ol{margin:6px 0;padding-left:20px}
 @media(max-width:900px){.gridf{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.form{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}main{padding:12px}}
 </style>
@@ -129,10 +137,12 @@ textarea.data{width:100%;min-height:130px;font:12px/1.4 ui-monospace,Consolas,mo
     <button data-act="nav" data-view="people">Teams &amp; people</button>
     <button data-act="nav" data-view="settings">Settings &amp; data</button>
   </nav>
-  <button class="btn pri" data-act="newTask">+ New task</button>
+  <button class="btn" id="role" data-act="nav" data-view="settings" title="Access level"></button>
+  <button class="btn pri" id="btn-new" data-act="newTask">+ New task</button>
 </header>
 <main id="main"></main>
 <div id="modal"></div>
+<div id="toast" class="toast" hidden></div>
 
 <script>
 /* ---------- helpers ---------- */
@@ -164,7 +174,9 @@ const pLabel=k=>(PRIOS.find(s=>s[0]===k)||[,k])[1];
 
 /* ---------- state & storage ---------- */
 const KEY='vega-tracker-v1';
+const WRITE=new Set(['newTask','delTask','delMember','newMember','editMember','editTeam','clearSample','loadSample','importText','saveModal']);
 let storageOK=true,S,V='dashboard',view='board';
+const R={remote:false,repo:null,role:'local',token:'',user:'',sha:null,dirty:false,err:'',conflict:false,locked:false,loading:false,loadFailed:false,nodata:false,code:'',codeErr:'',enc:false,saved:'',lastText:'',preview:false};
 let F={team:'all',who:'all',prio:'all',q:'',late:false};
 
 const TEAM_DEF=[
@@ -222,7 +234,7 @@ function seed(){
   return {v:1,sample:true,teams,members:m,tasks,settings:{hoursPerDay:5,deadline:'',funds:1100000,currency:'\u20b9'}};
 }
 function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(d&&d.teams&&d.tasks)return d}}catch(e){storageOK=false}return null}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}}
+function save(){if(R.remote){if(canEdit())schedulePublish();return}try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}}
 function normalize(d){d.settings=Object.assign({hoursPerDay:5,deadline:'',funds:0,currency:'\u20b9'},d.settings||{});d.members=d.members||[];d.teams.forEach(t=>{if(t.fund==null)t.fund=0});d.tasks.forEach(t=>{if(t.cost==null)t.cost=0;if(t.spent==null)t.spent=0});return d}
 
 /* ---------- lookups ---------- */
@@ -283,7 +295,7 @@ function filterBar(){
 
 /* ---------- DASHBOARD ---------- */
 function dashboard(){
-  if(!S.tasks.length)return `${sampleBanner()}<div class="card empty"><h2>No tasks yet</h2><p>Add members under “Teams &amp; people”, then create your first task.</p><button class="btn pri" data-act="newTask">+ New task</button></div>`;
+  if(!S.tasks.length)return `${sampleBanner()}<div class="card empty"><h2>${canEdit()?'No tasks yet':'No data has been shared yet'}</h2>${canEdit()?'<p>Add members under “Teams &amp; people”, then create your first task.</p><button class="btn pri" data-act="newTask">+ New task</button>':'<p>The project owner has not published the plan yet. Check back soon.</p>'}</div>`;
   const A=stats(S.tasks),td=todayS();
   const ts=S.teams.map(t=>({t,s:stats(S.tasks.filter(x=>x.teamId===t.id))}));
   let dl='';
@@ -410,7 +422,7 @@ function tasksView(){
 }
 function card(t){
   const m=member(t.assigneeId),tm=team(t.teamId),p=prog(t);
-  return `<div class="tk" draggable="true" data-id="${t.id}" data-act="editTask" style="--tc:${tm.color}">
+  return `<div class="tk" ${canEdit()?'draggable="true"':''} data-id="${t.id}" data-act="editTask" style="--tc:${tm.color}">
    <div class="tt">${esc(t.title)}</div>
    <div class="meta"><span class="tag" style="--tc:${tm.color}">${esc(tm.short)}</span>${m?`<span class="av" title="${esc(m.name)}">${esc(initials(m.name))}</span>${esc(m.name)}`:'<span>Unassigned</span>'}
     <span class="pr ${t.priority}" title="${pLabel(t.priority)} priority"></span></div>
@@ -454,33 +466,34 @@ function people(){
   S.teams.map(t=>{
     const mem=S.members.filter(m=>m.teamId===t.id),ts=S.tasks.filter(x=>x.teamId===t.id),un=ts.filter(x=>!x.assigneeId||!member(x.assigneeId));
     return `<div class="card" style="border-top:4px solid ${t.color};margin-bottom:12px"><div class="filters" style="justify-content:space-between;margin-bottom:6px"><div><b style="font-size:15px">${esc(t.name)}</b> <span class="muted">· Lead: ${esc(t.lead||'not set')}</span></div>
-     <div><button class="btn sm" data-act="editTeam" data-id="${t.id}">Edit team</button> <button class="btn sm pri" data-act="newMember" data-id="${t.id}">+ Add member</button></div></div>
+     <div>${canEdit()?`<button class="btn sm" data-act="editTeam" data-id="${t.id}">Edit team</button> <button class="btn sm pri" data-act="newMember" data-id="${t.id}">+ Add member</button>`:''}</div></div>
      <div class="scroll"><table><thead><tr><th>Member</th><th>Role</th><th>Open</th><th>Done</th><th>Load (14 d)</th><th>On-time</th><th>Est. accuracy</th><th></th></tr></thead><tbody>${
       mem.map(m=>{const mt=ts.filter(x=>x.assigneeId===m.id),s=stats(mt),load=sum(mt.filter(x=>x.status!=='done'&&x.due<=t14),x=>x.est*(1-prog(x)/100)),u=load/cap;
        return `<tr><td><span class="av">${esc(initials(m.name))}</span> ${esc(m.name)}</td><td>${esc(m.role||'')}</td><td>${s.open}</td><td>${s.done}</td>
         <td><span class="util"><i style="width:${clamp(u,0,1)*100}%;background:${u>1?'var(--bad)':u>.8?'var(--warn)':'var(--ok)'}"></i></span>${Math.round(load)} h${u>1?' <span class="bad">overloaded</span>':''}</td>
-        <td>${pct(s.onTime)}</td><td>${pct(s.acc)}</td><td><button class="btn sm" data-act="editMember" data-id="${m.id}">Edit</button></td></tr>`}).join('')||'<tr><td colspan="8" class="muted">No members yet.</td></tr>'}
+        <td>${pct(s.onTime)}</td><td>${pct(s.acc)}</td><td>${canEdit()?`<button class="btn sm" data-act="editMember" data-id="${m.id}">Edit</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="8" class="muted">No members yet.</td></tr>'}
       ${un.length?`<tr><td colspan="8" class="warnc">${un.length} task(s) in this team have no assignee.</td></tr>`:''}</tbody></table></div></div>`}).join('');
 }
 
 /* ---------- SETTINGS ---------- */
 function settings(){
-  return `<h2>Settings &amp; data</h2>
+  const ro=canEdit()?'':'disabled';
+  return `<h2>Settings &amp; data</h2>${accessCard()}
   <div class="grid2">
    <div class="card"><h3>Planning settings</h3><div class="form">
-     <label class="fld">Productive hours per person per day<input type="number" id="s-hpd" min="1" max="12" step="0.5" value="${S.settings.hoursPerDay}"></label>
-     <label class="fld">Project deadline (optional)<input type="date" id="s-dl" value="${esc(S.settings.deadline)}"></label>
-     <label class="fld">Total funds available<input type="number" id="s-funds" min="0" step="1000" value="${S.settings.funds||0}"></label>
-     <label class="fld">Currency symbol<input id="s-cur" maxlength="4" value="${esc(S.settings.currency||'\u20b9')}"></label></div>
+     <label class="fld">Productive hours per person per day<input type="number" id="s-hpd" min="1" max="12" step="0.5" value="${S.settings.hoursPerDay}" ${ro}></label>
+     <label class="fld">Project deadline (optional)<input type="date" id="s-dl" value="${esc(S.settings.deadline)}" ${ro}></label>
+     <label class="fld">Total funds available<input type="number" id="s-funds" min="0" step="1000" value="${S.settings.funds||0}" ${ro}></label>
+     <label class="fld">Currency symbol<input id="s-cur" maxlength="4" value="${esc(S.settings.currency||'\u20b9')}" ${ro}></label></div>
      <p class="muted">Used for workload and the “expected duration” hint on tasks, and for the deadline check on the dashboard.</p></div>
    <div class="card"><h3>Sample data</h3><p class="muted">${S.sample?'Sample data is loaded.':'Your own data is loaded.'}</p>
-     <button class="btn" data-act="clearSample">Remove all tasks &amp; members (keep 4 teams)</button> <button class="btn" data-act="loadSample">Load sample data</button><div id="s-msg" class="muted" style="margin-top:8px"></div></div></div>
+     ${canEdit()?`<button class="btn" data-act="clearSample">Remove all tasks &amp; members (keep 4 teams)</button> <button class="btn" data-act="loadSample">Load sample data</button>`:'<span class="muted">Only editors can change the data.</span>'}<div id="s-msg" class="muted" style="margin-top:8px"></div></div></div>
   <div class="card"><h3>Backup, sharing &amp; import</h3>
-   <p class="muted">Data is stored in this browser. To share the same plan with other managers or move browsers, export it and import it there.</p>
+   <p class="muted">${R.remote?'The shared plan is stored in the GitHub repository (data.json). Export makes a local backup copy.':'Data is stored in this browser. To share the same plan with other managers or move browsers, export it and import it there.'}</p>
    <button class="btn" data-act="exportJson">Export JSON</button> <button class="btn" data-act="exportCsv">Export tasks as CSV (Excel)</button>
-   <label class="btn">Import JSON file<input type="file" id="s-file" accept=".json,application/json" hidden></label>
+   ${canEdit()?'<label class="btn">Import JSON file<input type="file" id="s-file" accept=".json,application/json" hidden></label>':''}
    <textarea class="data" id="s-text" placeholder="Exported data appears here (copy it), or paste JSON here and press “Import pasted JSON”."></textarea>
-   <button class="btn" data-act="importText">Import pasted JSON</button> <button class="btn" data-act="copyText">Copy</button> <span id="s-io" class="muted"></span></div>`;
+   ${canEdit()?'<button class="btn" data-act="importText">Import pasted JSON</button> ':''}<button class="btn" data-act="copyText">Copy</button> <span id="s-io" class="muted"></span></div>`;
 }
 
 /* ---------- MODALS ---------- */
@@ -503,7 +516,7 @@ function taskModal(id,presetTeam){
    <label class="fld">Actual hours spent so far<input type="number" id="k-act" min="0" step="0.5" value="${t.actual||0}"></label>
    <label class="fld">Planned cost (${esc(cur())})<input type="number" id="k-cost" min="0" step="100" value="${t.cost||0}"></label>
    <label class="fld">Actual cost so far (${esc(cur())})<input type="number" id="k-spent" min="0" step="100" value="${t.spent||0}"></label>
-   <label class="fld full">Progress: <span id="k-pv">${prog(t)}</span>%<input type="range" id="k-prog" min="0" max="100" step="5" value="${prog(t)}"></label>
+   <label class="fld full"><span>Progress: <b id="k-pv">${prog(t)}</b>%</span><input type="range" id="k-prog" min="0" max="100" step="5" value="${prog(t)}"></label>
    <label class="fld full">Notes / blockers<textarea id="k-notes" rows="2">${esc(t.notes||'')}</textarea></label>
    <div class="hint" id="k-hint"></div><div class="err" id="k-err"></div></div>
    <div class="acts">${id?'<button class="btn bad" data-act="delTask" data-id="'+id+'">Delete</button>':''}<span class="sp"></span><button class="btn" data-act="closeModal">Cancel</button><button class="btn pri" data-act="saveModal">Save</button></div>`,
@@ -523,6 +536,7 @@ function taskModal(id,presetTeam){
   $('#k-team').addEventListener('change',()=>{$('#k-who').innerHTML=memOpts($('#k-team').value);upd()});
   ['k-est','k-start','k-due'].forEach(i=>$('#'+i).addEventListener('input',upd));
   $('#k-prog').addEventListener('input',()=>$('#k-pv').textContent=$('#k-prog').value);upd();
+  if(!canEdit()){$$('#modal input,#modal select,#modal textarea').forEach(e=>e.disabled=true);$('#modal .acts').innerHTML='<span class="sp"></span><button class="btn" data-act="closeModal">Close</button>';$('#modal h2').textContent='Task details (view only)'}
 }
 function applyStatus(t,ns,old,isNew){
   const td=todayS();t.status=ns;
@@ -554,7 +568,19 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act,id=a.dataset.id;
   if(act==='backdrop'){if(e.target===a)closeModal();return}
   if(a.closest('.overlay')&&act==='editTask')return;
+  if(WRITE.has(act)&&!canEdit()){noEdit();return}
   switch(act){
+   case 'unlock':R.code=($('#v-code').value||'').trim();if(R.code){R.codeErr='';lsSet('vega-code',R.code);loadShared()}break;
+   case 'signIn':signIn($('#s-token').value);break;
+   case 'signOut':signOut();break;
+   case 'reloadShared':R.lastText='';R.dirty=false;clearTimeout(pubTimer);loadShared();break;
+   case 'saveNow':publish();break;
+   case 'setCode':{const v=($('#s-code').value||'').trim();if(R.role!=='owner')break;if(v.length<6){toast('Use at least 6 characters.');break}R.code=v;R.enc=true;lsSet('vega-code',v);schedulePublish();toast('View code set. Share it with members in the channel.');render();break}
+   case 'removeCode':if(armed!==a){armed=a;a.textContent='Click again: data becomes public';break}armed=null;R.enc=false;R.code='';lsSet('vega-code',null);schedulePublish();render();break;
+   case 'useRepo':{const v=($('#s-repo').value||'').trim().replace(/^https?:\/\/github\.com\//,'');if(/^[\w.-]+\/[\w.-]+$/.test(v)){lsSet('vega-repo',v);location.reload()}else toast('Enter it as owner/repo');break}
+   case 'clearRepo':lsSet('vega-repo',null);location.reload();break;
+   case 'previewView':R.preview=true;render();break;
+   case 'exitPreview':R.preview=false;render();break;
    case 'nav':V=a.dataset.view;render();break;
    case 'newTask':taskModal(null,F.team);break;
    case 'editTask':taskModal(id);break;
@@ -580,16 +606,17 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   const i=e.target.id;
+  if(/^s-(hpd|dl|funds|cur|file)$/.test(i)&&!canEdit()){noEdit();return}
   if(i==='f-who'){F.who=e.target.value;render()}else if(i==='f-prio'){F.prio=e.target.value;render()}else if(i==='f-late'){F.late=e.target.checked;render()}
   else if(i==='s-hpd'){S.settings.hoursPerDay=Math.max(1,+e.target.value||5);save()}else if(i==='s-dl'){S.settings.deadline=e.target.value;save()}else if(i==='s-funds'){S.settings.funds=Math.max(0,+e.target.value||0);save()}else if(i==='s-cur'){S.settings.currency=e.target.value.trim()||'\u20b9';save()}
   else if(i==='s-file'&&e.target.files[0]){const r=new FileReader();r.onload=()=>importJson(String(r.result));r.readAsText(e.target.files[0])}
 });
 document.addEventListener('input',e=>{if(e.target.id==='f-q'){F.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#f-q');q.focus();q.setSelectionRange(p,p)}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();if(e.key==='Enter'&&e.target.id==='v-code')$('[data-act=unlock]').click();if(e.key==='Enter'&&e.target.id==='s-token')$('[data-act=signIn]').click()});
 /* drag & drop */
 document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('.tk');if(c){e.dataTransfer.setData('text/plain',c.dataset.id);e.dataTransfer.effectAllowed='move'}});
 document.addEventListener('dragover',e=>{const c=e.target.closest&&e.target.closest('.col');if(c){e.preventDefault();$$('.col.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')}});
-document.addEventListener('drop',e=>{const c=e.target.closest&&e.target.closest('.col');if(!c)return;e.preventDefault();
+document.addEventListener('drop',e=>{const c=e.target.closest&&e.target.closest('.col');if(!c)return;e.preventDefault();if(!canEdit())return;
   const t=S.tasks.find(x=>x.id===e.dataTransfer.getData('text/plain'));if(t&&t.status!==c.dataset.status){applyStatus(t,c.dataset.status,t.status,false);save()}render()});
 document.addEventListener('dragend',()=>$$('.col.over').forEach(x=>x.classList.remove('over')));
 
@@ -600,17 +627,170 @@ function csv(){
 }
 function importJson(txt){
   const msg=$('#s-io');
-  try{const d=JSON.parse(txt);if(!d||!Array.isArray(d.teams)||!Array.isArray(d.tasks))throw 0;S=normalize(d);S.sample=!!d.sample;save();render()}
+  try{let d=JSON.parse(txt);if(d&&d.data&&Array.isArray(d.data.teams))d=d.data;if(!d||!Array.isArray(d.teams)||!Array.isArray(d.tasks))throw 0;S=normalize(d);S.sample=!!d.sample;save();render()}
   catch(e){if(msg)msg.textContent='That is not a valid Project Vega export.'}
 }
 
 /* ---------- boot ---------- */
 function render(){
   $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===V));
-  $('#main').innerHTML=({dashboard,tasks:tasksView,timeline,people,settings})[V]();
+  updateBadge();
+  const m=$('#main');
+  if(R.loading){m.innerHTML='<div class="card empty">Loading shared data…</div>';return}
+  if(R.locked&&V!=='settings'){m.innerHTML=lockCard();return}
+  m.innerHTML=sharedBanner()+({dashboard,tasks:tasksView,timeline,people,settings})[V]();
   if(V==='timeline')afterTimeline();
 }
-{let d=load();if(d&&d.sample&&!d.tasks.some(t=>'cost' in t))d=null;S=normalize(d||seed())}save();render();
+
+/* ---------- access control & shared data (GitHub) ---------- */
+const canEdit=()=>!R.preview&&!R.locked&&!R.loading&&!R.loadFailed&&(R.role==='local'||R.role==='editor'||R.role==='owner');
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3800)}
+const noEdit=()=>toast('View only. Editors sign in under Settings to make changes.');
+function emptyState(){const x=seed();x.tasks=[];x.members=[];x.sample=false;x.settings.funds=0;x.teams.forEach(t=>{t.lead='';t.fund=0});return x}
+function detectRepo(){
+  const o=lsGet('vega-repo');if(o){const [ow,rp]=o.split('/');if(ow&&rp)return {owner:ow,repo:rp,custom:true}}
+  const h=location.hostname;
+  if(/\.github\.io$/i.test(h)){const owner=h.split('.')[0],seg=location.pathname.split('/').filter(Boolean)[0];
+    return {owner,repo:seg&&!/\.html?$/i.test(seg)?seg:owner+'.github.io'}}
+  return null;
+}
+const dataUrl=()=>`https://${R.repo.owner}.github.io/${R.repo.repo.toLowerCase()===R.repo.owner.toLowerCase()+'.github.io'?'':R.repo.repo+'/'}data.json`;
+const repoPath=()=>`/repos/${R.repo.owner}/${R.repo.repo}`;
+const ghApi=(path,o={})=>fetch('https://api.github.com'+path,{...o,headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+R.token,...(o.headers||{})}});
+/* base64 + AES-GCM (view code) */
+const u8b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(t)};
+const b64u8=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+const txt64=t=>u8b64(new TextEncoder().encode(t));
+const b64txt=b=>new TextDecoder().decode(b64u8(b.replace(/\s/g,'')));
+async function aesKey(code,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function encJson(text,code){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await aesKey(code,salt),new TextEncoder().encode(text)));
+  return {enc:1,salt:u8b64(salt),iv:u8b64(iv),ct:u8b64(ct)}}
+async function decJson(o,code){return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64u8(o.iv)},await aesKey(code,b64u8(o.salt)),b64u8(o.ct)))}
+
+async function applyRemoteText(text){
+  const o=JSON.parse(text);let d;
+  if(o.enc){R.enc=true;if(!R.code){R.locked=true;return false}
+    try{d=JSON.parse(await decJson(o,R.code))}catch(e){R.code='';lsSet('vega-code',null);R.locked=true;R.codeErr='That view code is not right.';return false}}
+  else{R.enc=false;d=o.data||o}
+  if(!d||!Array.isArray(d.teams)||!Array.isArray(d.tasks))throw new Error('The shared file is not valid Project Vega data.');
+  S=normalize(d);S.sample=false;R.locked=false;R.codeErr='';return true;
+}
+async function loadShared(silent){
+  if(!silent){R.loading=true;render()}
+  let changed=!silent;
+  try{
+    let text=null;R.err='';
+    if(R.token){
+      const r=await ghApi(repoPath()+'/contents/data.json');
+      if(r.status===404){R.sha=null}
+      else if(!r.ok)throw new Error('GitHub returned '+r.status+' while loading the shared data.');
+      else{const j=await r.json();R.sha=j.sha;text=b64txt(j.content||'')}
+    }else{
+      const r=await fetch(dataUrl()+'?v='+Date.now(),{cache:'no-store'});
+      if(r.status===404){}else if(!r.ok)throw new Error('Could not load the shared data ('+r.status+').');else text=await r.text();
+    }
+    if(!text){R.nodata=true;R.lastText='';if(!silent||S.tasks.length){S=emptyState();changed=true}}
+    else{R.nodata=false;if(text!==R.lastText){changed=true;if(await applyRemoteText(text))R.lastText=text}}
+    R.loadFailed=false;R.dirty=false;R.conflict=false;
+  }catch(e){R.err=e.message||String(e);if(!silent){R.loadFailed=true;changed=true}}
+  R.loading=false;
+  if(changed)render();
+}
+async function signIn(token){
+  R.token=(token||'').trim();R.err='';
+  if(!R.token){toast('Paste your GitHub token first.');return false}
+  try{
+    const r=await ghApi(repoPath());
+    if(r.status===401)throw new Error('GitHub did not accept that token.');
+    if(r.status===403||r.status===404)throw new Error('This token cannot access '+R.repo.owner+'/'+R.repo.repo+'.');
+    if(!r.ok)throw new Error('GitHub returned '+r.status+'.');
+    const j=await r.json(),p=j.permissions;
+    if(!p)throw new Error('GitHub did not report your access level for this repository.');
+    if(!(p.admin||p.maintain||p.push))throw new Error('This account has read-only access. Ask the owner to add you as a collaborator with Write access.');
+    R.role=p.admin?'owner':'editor';
+    const u=await ghApi('/user');if(u.ok)R.user=(await u.json()).login||'';
+    lsSet('vega-token',R.token);
+  }catch(e){R.token='';R.role='viewer';R.user='';lsSet('vega-token',null);R.err=e.message;toast(e.message);render();return false}
+  await loadShared();return true;
+}
+function signOut(){R.token='';R.role='viewer';R.user='';R.sha=null;R.lastText='';R.err='';lsSet('vega-token',null);loadShared()}
+let pubTimer=null,pubBusy=false;
+function schedulePublish(){R.dirty=true;clearTimeout(pubTimer);pubTimer=setTimeout(publish,1000);updateBadge()}
+async function publish(){
+  if(pubBusy){clearTimeout(pubTimer);pubTimer=setTimeout(publish,700);return}
+  if(!R.token||!canEdit())return;
+  pubBusy=true;R.err='';
+  try{
+    const part=R.enc&&R.code?await encJson(JSON.stringify(S),R.code):{data:S};
+    const text=JSON.stringify({vegaTracker:1,updated:new Date().toISOString(),by:R.user,...part});
+    const r=await ghApi(repoPath()+'/contents/data.json',{method:'PUT',body:JSON.stringify({message:'Vega tracker update by '+(R.user||'editor'),content:txt64(text),...(R.sha?{sha:R.sha}:{})})});
+    if(r.status===409||r.status===422){R.conflict=true;throw new Error('Someone else saved newer data, so your last change was not saved. Reload the shared data.')}
+    if(r.status===401||r.status===403||r.status===404)throw new Error('GitHub refused the save ('+r.status+'). Check that your token still has write access.');
+    if(!r.ok)throw new Error('GitHub returned '+r.status+' while saving.');
+    const j=await r.json();R.sha=j.content.sha;R.lastText=text;R.dirty=false;R.saved=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  }catch(e){R.err=e.message||String(e)}
+  pubBusy=false;updateBadge();if(!$('#modal').innerHTML)render();
+}
+function updateBadge(){
+  const b=$('#role');if(!b)return;
+  let t,c='';
+  if(R.preview){t='Preview: view only';c='vw'}
+  else if(!R.remote){t='Personal copy (this browser)'}
+  else if(R.locked){t='Locked';c='vw'}
+  else if(R.role==='viewer'){t='View only';c='vw'}
+  else{t=(R.role==='owner'?'Owner':'Editor')+(R.user?' · '+R.user:'')+(R.err?' · not saved':R.dirty?' · saving…':R.saved?' · saved '+R.saved:'');c=R.err?'er':'ed'}
+  b.className='btn '+c;b.innerHTML='<i></i>'+esc(t);
+  $('#btn-new').hidden=!canEdit();
+}
+function sharedBanner(){
+  if(!R.remote)return '';let h='';
+  if(R.err)h+=`<div class="banner warnb"><span class="sp"><b>Shared data:</b> ${esc(R.err)}</span>${R.dirty&&R.token?'<button class="btn" data-act="saveNow">Retry save</button>':''}<button class="btn" data-act="reloadShared">Reload shared data</button></div>`;
+  if(R.nodata&&canEdit())h+=`<div class="banner"><span class="sp"><b>No shared data yet.</b> Add your teams’ tasks. Each change is saved to the repository for everyone to see.</span></div>`;
+  return h;
+}
+function lockCard(){return `<div class="card lock"><h2>Project Vega Tracker</h2><p class="muted">This plan is private. Enter the view code shared in the Project Vega channel.</p>
+  <div class="filters" style="justify-content:center"><input id="v-code" type="password" placeholder="View code" autocomplete="off"><button class="btn pri" data-act="unlock">Unlock</button></div><div class="bad">${esc(R.codeErr)}</div>
+  <p class="muted" style="font-size:12px">Editors: sign in under <a href="#" data-act="nav" data-view="settings">Settings</a>.</p></div>`}
+function accessCard(){
+  const rp=R.repo?`${R.repo.owner}/${R.repo.repo}`:'';
+  let h=`<div class="card accs" style="margin-bottom:14px"><h3>Access &amp; sharing</h3>`;
+  if(!R.remote){
+    h+=`<p><b>Personal mode.</b> Data lives only in this browser and anyone with this copy can edit it. Host the app on GitHub Pages and it switches to <b>shared mode</b> automatically: everyone can view, only signed-in editors can change.</p>
+     <div class="filters"><button class="btn" data-act="${R.preview?'exitPreview':'previewView'}">${R.preview?'Exit view-only preview':'Preview view-only mode'}</button>
+     <input id="s-repo" placeholder="owner/repo (to try shared mode)" style="min-width:230px"><button class="btn" data-act="useRepo">Use shared mode</button></div>`;
+  }else{
+    h+=`<p>Shared plan: <b>${esc(rp)}</b> · <span class="muted">${R.enc?'data is encrypted with a view code':'data file is public'}</span></p>`;
+    if(R.role==='viewer'){
+      h+=`<p><b>You have view-only access.</b> Editors and the owner can sign in below. Access is controlled by GitHub: only people the owner added as collaborators with <b>Write</b> access can save changes.</p>
+      <div class="filters"><input id="s-token" type="password" placeholder="Paste your GitHub access token" style="min-width:300px" autocomplete="off"><button class="btn pri" data-act="signIn">Sign in as editor</button></div>
+      <p class="muted" style="font-size:12.5px">Token: GitHub → Settings → Developer settings → Personal access tokens. Repository owner: a fine-grained token with <i>Contents: Read and write</i> on this repository. Collaborators: a classic token with the <i>public_repo</i> scope. The token is kept only in this browser.</p>`;
+    }else{
+      h+=`<p>Signed in as <b>${esc(R.user||'GitHub user')}</b> (${R.role==='owner'?'Owner':'Editor'}). Changes save automatically to the shared plan; viewers see them after about a minute.</p>
+      <div class="filters"><button class="btn" data-act="reloadShared">Reload shared data</button>${R.dirty||R.err?'<button class="btn" data-act="saveNow">Save now</button>':''}<button class="btn" data-act="signOut">Sign out</button></div>`;
+      if(R.role==='owner'){
+        h+=`<p><b>Who can edit:</b> anyone you add as a collaborator with Write access. <a href="https://github.com/${esc(rp)}/settings/access" target="_blank" rel="noopener">Manage editors on GitHub</a>. Remove someone there to take their access away.</p>
+        <p><b>View code</b> (keeps the plan private even though the repository is public): <span class="muted">${R.enc?'currently ON':'currently OFF, so anyone with the link can read the data'}</span></p>
+        <div class="filters"><input id="s-code" type="password" placeholder="${R.enc?'Change view code':'Set a view code (6+ characters)'}" autocomplete="off"><button class="btn" data-act="setCode">${R.enc?'Change code':'Turn on'}</button>${R.enc?'<button class="btn" data-act="removeCode">Turn off</button>':''}</div>`;
+      }
+    }
+  }
+  if(R.remote&&R.repo&&R.repo.custom)h+=`<p><button class="btn sm" data-act="clearRepo">Leave shared mode</button></p>`;
+  return h+`</div>`;
+}
+
+/* ---------- boot ---------- */
+(async function boot(){
+  R.repo=detectRepo();
+  if(!R.repo){let d=load();if(d&&d.sample&&!d.tasks.some(t=>'cost' in t))d=null;S=normalize(d||seed());save();render();return}
+  R.remote=true;R.role='viewer';S=emptyState();R.code=lsGet('vega-code')||'';R.loading=true;render();
+  const tk=lsGet('vega-token');
+  if(!tk||!(await signIn(tk)))await loadShared();
+  setInterval(()=>{if(R.role==='viewer'&&!R.locked&&!R.loading&&!$('#modal').innerHTML)loadShared(true)},120000);
+})();
 (function teamsInit(){ // lets the page run as a Teams tab and follow Teams light/dark theme
   if(window.self===window.top)return;
   const th=t=>{document.documentElement.dataset.theme=(t==='dark'||t==='contrast')?'dark':'light'};
