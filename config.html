@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Project Vega Tracker - setup</title>
+<style>body{font:14px "Segoe UI",system-ui,sans-serif;padding:24px;max-width:480px}</style></head>
+<body><h3>Project Vega Tracker</h3><p>Press <b>Save</b> to add the tracker as a tab in this channel or chat.</p>
+<script src="https://res.cdn.office.net/teams-js/2.31.1/js/MicrosoftTeams.min.js"></script>
+<script>
+microsoftTeams.app.initialize().then(function(){
+  var url=new URL('index.html',location.href).href;
+  microsoftTeams.pages.config.registerOnSaveHandler(function(ev){
+    microsoftTeams.pages.config.setConfig({entityId:'vega-tracker-channel',contentUrl:url,websiteUrl:url,suggestedDisplayName:'Vega Tracker'})
+      .then(function(){ev.notifySuccess()}).catch(function(){ev.notifyFailure('Could not save the tab.')});
+  });
+  microsoftTeams.pages.config.setValidityState(true);
+});
+</script></body></html>

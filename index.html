@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Vega Tracker</title>
+<meta name="claude:search" content="Project management tracker for a four-sub-team hybrid electric vehicle build. Shows a manager dashboard with progress, on-time delivery, estimate accuracy and forecast finish dates, a kanban board, a Gantt timeline, and per-person workload. Looks like a Microsoft Teams style planner.">
+<style>
+:root{--bg:#f3f4f8;--card:#fff;--ink:#1f2233;--muted:#6a6f85;--line:#e1e3ec;--accent:#5b5fc7;--accent-ink:#fff;--ok:#2a8a55;--warn:#b57a00;--bad:#d23b3b;--soft:#eceefa;--shadow:0 1px 2px rgba(20,22,50,.08)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1b1c26;--card:#262837;--ink:#eceefa;--muted:#a3a8c0;--line:#3a3d52;--accent:#8b8ff0;--accent-ink:#14152b;--ok:#5fcf8c;--warn:#e8b84a;--bad:#ff7a7a;--soft:#30334a;--shadow:none}}
+[data-theme=dark]{--bg:#1b1c26;--card:#262837;--ink:#eceefa;--muted:#a3a8c0;--line:#3a3d52;--accent:#8b8ff0;--accent-ink:#14152b;--ok:#5fcf8c;--warn:#e8b84a;--bad:#ff7a7a;--soft:#30334a;--shadow:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;padding:8px 20px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+.logo{width:30px;height:30px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:800}
+.brand small{display:block;font-weight:400;color:var(--muted);font-size:11px;margin-top:-2px}
+nav{display:flex;gap:2px;flex:1;flex-wrap:wrap}
+nav button{background:none;border:0;padding:8px 12px;border-radius:6px;cursor:pointer;color:var(--muted);font-weight:600}
+nav button:hover{background:var(--soft)}
+nav button.on{color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent);border-radius:6px 6px 0 0}
+.btn{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:600}
+.btn:hover{background:var(--soft)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.bad{color:var(--bad);border-color:var(--bad)}
+.btn.sm{padding:3px 8px;font-size:12px}
+main{padding:18px 20px;max-width:1500px;margin:0 auto}
+h2{font-size:18px;margin:0 0 12px}
+h3{font-size:14px;margin:0 0 8px}
+.muted{color:var(--muted)}
+.banner{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.banner.warnb{border-color:var(--warn)}
+.banner.badb{border-color:var(--bad)}
+.banner .sp{flex:1;min-width:200px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;box-shadow:var(--shadow)}
+.kpi .v{font-size:26px;font-weight:700;line-height:1.1}
+.kpi .l{color:var(--muted);font-size:12px;margin-bottom:4px}
+.kpi .s{color:var(--muted);font-size:12px;margin-top:2px}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:14px}
+.gridf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:12px;margin-bottom:14px}
+.gridf .chip{white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;margin-bottom:14px}
+.tcard{cursor:pointer;border-top:4px solid var(--tc);transition:transform .1s}
+.tcard:hover{transform:translateY(-1px)}
+.tcard .hd{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.tcard .nm{font-weight:700;font-size:15px}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid currentColor;white-space:nowrap}
+.chip.ontrack,.chip.complete{color:var(--ok)}.chip.risk{color:var(--warn)}.chip.behind{color:var(--bad)}.chip.nodata{color:var(--muted)}
+.bar{height:9px;background:var(--soft);border-radius:5px;position:relative;overflow:visible;margin:8px 0 4px}
+.bar i{display:block;height:100%;border-radius:5px;background:var(--tc,var(--accent))}
+.bar b{position:absolute;top:-3px;width:2px;height:15px;background:var(--ink);opacity:.7}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;margin-top:4px}
+.row span:first-child{color:var(--muted)}
+.bad{color:var(--bad)}.okc{color:var(--ok)}.warnc{color:var(--warn)}
+svg text{fill:var(--muted);font-size:11px;font-family:inherit}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--muted);font-weight:600;font-size:12px;white-space:nowrap}
+tr.click{cursor:pointer}tr.click:hover{background:var(--soft)}
+.scroll{overflow-x:auto}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.filters select,.filters input,.fld input,.fld select,.fld textarea{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:0}
+.pill{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;cursor:pointer;font-weight:600;font-size:13px}
+.pill.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.pill i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--tc)}
+.board{display:grid;grid-template-columns:repeat(5,minmax(230px,1fr));gap:10px;overflow-x:auto;padding-bottom:8px}
+.col{background:var(--soft);border-radius:10px;padding:8px;min-height:220px}
+.col.over{outline:2px dashed var(--accent)}
+.col h4{margin:2px 4px 8px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);display:flex;justify-content:space-between}
+.tk{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--tc);border-radius:8px;padding:9px 10px;margin-bottom:8px;cursor:pointer;box-shadow:var(--shadow)}
+.tk:hover{border-color:var(--accent);border-left-color:var(--tc)}
+.tk .tt{font-weight:600;margin-bottom:5px}
+.tk .meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.av{width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:inline-grid;place-items:center;font-size:10px;font-weight:700}
+.due.late{color:var(--bad);font-weight:700}.due.soon{color:var(--warn);font-weight:700}
+.pr{width:8px;height:8px;border-radius:50%;display:inline-block}
+.pr.high{background:var(--bad)}.pr.med{background:var(--warn)}.pr.low{background:var(--muted)}
+.tk .bar{height:5px;margin:7px 0 2px}
+.tl{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);max-height:70vh}
+.tl-in{position:relative}
+.tl-r{display:flex;border-bottom:1px solid var(--line);height:30px}
+.tl-r.grp{background:var(--soft);font-weight:700}
+.tl-l{position:sticky;left:0;z-index:3;width:240px;flex:none;padding:5px 10px;background:inherit;border-right:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background-color:var(--card)}
+.tl-r.grp .tl-l{background-color:var(--soft)}
+.tl-lane{position:relative;flex:none}
+.tl-h{position:sticky;top:0;z-index:5;background:var(--card);height:26px;border-bottom:1px solid var(--line);display:flex}
+.tl-h .tl-l{z-index:6}
+.tl-h .tl-lane span{position:absolute;top:4px;font-size:11px;color:var(--muted);white-space:nowrap}
+.tl-bar{position:absolute;top:6px;height:18px;border-radius:5px;border:1px solid var(--tc);background:color-mix(in srgb,var(--tc) 22%,transparent);cursor:pointer;overflow:hidden}
+.tl-bar i{position:absolute;inset:0 auto 0 0;background:var(--tc);opacity:.85}
+.tl-bar.late{border:2px solid var(--bad)}
+.tl-bar span{position:relative;display:block;font-size:10.5px;padding-left:5px;color:var(--ink);line-height:16px;height:16px;font-weight:600;text-shadow:0 0 3px var(--card)}
+.tl-today{position:absolute;top:0;bottom:0;width:2px;background:var(--bad);z-index:4;pointer-events:none}
+.tl-dia{position:absolute;top:9px;width:12px;height:12px;background:var(--ink);transform:rotate(45deg)}
+.overlay{position:fixed;inset:0;background:rgba(10,12,30,.5);z-index:50;display:grid;place-items:center;padding:16px;overflow:auto}
+.modal{background:var(--card);border-radius:12px;width:min(640px,100%);padding:18px;max-height:94vh;overflow:auto}
+.modal h2{margin-bottom:10px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.fld.full{grid-column:1/-1}
+.fld input,.fld select,.fld textarea{color:var(--ink);font-size:14px}
+.hint{grid-column:1/-1;background:var(--soft);border-radius:8px;padding:8px 10px;font-size:12.5px;color:var(--ink)}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.acts .sp{flex:1}
+.err{color:var(--bad);font-size:12.5px;grid-column:1/-1}
+.att li{margin-bottom:4px}
+.util{display:inline-block;width:80px;height:7px;background:var(--soft);border-radius:4px;vertical-align:middle;margin-right:6px;overflow:hidden}
+.util i{display:block;height:100%}
+textarea.data{width:100%;min-height:130px;font:12px/1.4 ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}
+.tag{font-size:10.5px;font-weight:700;padding:0 6px;border-radius:4px;background:var(--tc);color:#fff}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+@media(max-width:900px){.gridf{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.form{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}main{padding:12px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo">V</div><div>Project Vega<small>Hybrid EV build tracker</small></div></div>
+  <nav id="nav">
+    <button data-act="nav" data-view="dashboard">Dashboard</button>
+    <button data-act="nav" data-view="tasks">Tasks</button>
+    <button data-act="nav" data-view="timeline">Timeline</button>
+    <button data-act="nav" data-view="people">Teams &amp; people</button>
+    <button data-act="nav" data-view="settings">Settings &amp; data</button>
+  </nav>
+  <button class="btn pri" data-act="newTask">+ New task</button>
+</header>
+<main id="main"></main>
+<div id="modal"></div>
+
+<script>
+/* ---------- helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const DAY=864e5;
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>{const x=new Date(d);return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())};
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const diffDays=(a,b)=>Math.round((parse(a)-parse(b))/DAY);
+const todayD=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+const todayS=()=>iso(todayD());
+const fmt=s=>{if(!s)return '–';const d=parse(s);return d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:d.getFullYear()===new Date().getFullYear()?undefined:'numeric'})};
+const sum=(a,f)=>a.reduce((x,y)=>x+(+f(y)||0),0);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const pct=x=>x==null?'–':Math.round(x*100)+'%';
+const cur=()=>(typeof S!=='undefined'&&S&&S.settings&&S.settings.currency)||'\u20b9';
+const money=v=>{v=Math.round(+v||0);return (v<0?'\u2212':'')+cur()+Math.abs(v).toLocaleString('en-IN')};
+const compact=v=>{const a=Math.abs(v),sg=v<0?'\u2212':'';return a>=1e7?sg+(a/1e7).toFixed(1)+'Cr':a>=1e5?sg+(a/1e5).toFixed(1)+'L':a>=1e3?sg+Math.round(a/1e3)+'k':sg+Math.round(a)};
+const mlabel=d=>d.toLocaleDateString('en-GB',{month:'short'})+' \u2019'+String(d.getFullYear()).slice(2);
+const initials=n=>String(n||'?').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+
+const STATUSES=[['todo','To do'],['in_progress','In progress'],['review','In review'],['blocked','Blocked'],['done','Done']];
+const PRIOS=[['high','High'],['med','Medium'],['low','Low']];
+const sLabel=k=>(STATUSES.find(s=>s[0]===k)||[,k])[1];
+const pLabel=k=>(PRIOS.find(s=>s[0]===k)||[,k])[1];
+
+/* ---------- state & storage ---------- */
+const KEY='vega-tracker-v1';
+let storageOK=true,S,V='dashboard',view='board';
+let F={team:'all',who:'all',prio:'all',q:'',late:false};
+
+const TEAM_DEF=[
+ {id:'brk',name:'Braking & Safety',short:'BRK',color:'#d68a1f',lead:''},
+ {id:'sus',name:'Suspension & Steering',short:'SUS',color:'#2f7fb5',lead:''},
+ {id:'des',name:'Design',short:'DES',color:'#8a5bb8',lead:''},
+ {id:'pwr',name:'Powertrain',short:'PWR',color:'#1f9a8a',lead:''}];
+
+function seed(){
+  const T=todayD(),o=n=>iso(addDays(T,n));
+  const m=[['brk','Anika','Team lead'],['brk','Rohan','Engineer'],['brk','Meera','Engineer'],['brk','Kabir','Engineer'],
+   ['sus','Vikram','Team lead'],['sus','Isha','Engineer'],['sus','Arjun','Engineer'],['sus','Neha','Engineer'],
+   ['des','Sara','Team lead'],['des','Dev','CAD'],['des','Tara','CFD'],['des','Imran','Engineer'],
+   ['pwr','Nikhil','Team lead'],['pwr','Priya','Engineer'],['pwr','Aditya','Engineer'],['pwr','Zoya','Engineer'],['pwr','Kiran','Engineer']]
+   .map(([t,n,r])=>({id:'m_'+n.toLowerCase(),name:n,teamId:t,role:r}));
+  const teams=TEAM_DEF.map(t=>({...t,fund:{brk:150000,sus:150000,des:220000,pwr:580000}[t.id],lead:(m.find(x=>x.teamId===t.id&&x.role==='Team lead')||{}).name||''}));
+  // team, title, who, prio, status, startOff, dueOff, est, actual, progress, doneOff
+  const R=[
+   ['brk','Regenerative braking torque-blending strategy','anika','high','in_progress',-14,10,40,22,55],
+   ['brk','Brake bias & pedal-force calculation','rohan','med','done',-45,-30,24,28,100,-28],
+   ['brk','Disc / caliper sizing for 4-wheel stopping distance','meera','high','done',-40,-25,20,18,100,-26],
+   ['brk','Emergency battery cut-off & HV interlock design','kabir','high','review',-10,3,16,15,90],
+   ['brk','ABS wheel-speed sensing logic','rohan','med','todo',5,25,30,0,0],
+   ['brk','Brake-by-wire fail-safe analysis (FMEA)','anika','high','blocked',-8,-1,18,6,30],
+   ['brk','Safety review checklist & test plan','meera','low','todo',12,35,14,0,0],
+   ['sus','Double-wishbone geometry & kinematics','vikram','high','done',-50,-32,36,40,100,-30],
+   ['sus','Spring & damper selection','isha','med','done',-35,-18,20,17,100,-19],
+   ['sus','Ackermann steering geometry & rack selection','arjun','high','in_progress',-12,6,28,18,60],
+   ['sus','Upright / hub stress analysis (FEA)','neha','med','in_progress',-6,12,32,9,30],
+   ['sus','Tie-rod & steering column CAD','arjun','med','todo',3,20,16,0,0],
+   ['sus','Ride simulation on rough-road profile','isha','low','todo',10,30,22,0,0],
+   ['sus','Suspension mounting interface with chassis','vikram','high','review',-9,-2,12,11,90],
+   ['des','Concept sketches & styling selection','sara','med','done',-55,-40,20,22,100,-39],
+   ['des','Chassis frame CAD (space frame)','dev','high','done',-40,-15,50,56,100,-13],
+   ['des','Aerodynamic CFD of body shell','tara','med','in_progress',-15,8,40,28,65],
+   ['des','Ergonomics & driver seating package','imran','med','in_progress',-7,9,18,8,40],
+   ['des','Battery & motor packaging layout','dev','high','review',-12,0,24,23,85],
+   ['des','Body panel material & weight budget','sara','low','todo',4,22,14,0,0],
+   ['des','Final assembly drawings (BOM + GD&T)','imran','med','todo',20,45,30,0,0],
+   ['pwr','Drive-cycle energy demand (QSS simulation)','nikhil','high','done',-50,-35,30,26,100,-36],
+   ['pwr','Traction motor & inverter selection','priya','high','done',-42,-22,26,30,100,-20],
+   ['pwr','Battery pack sizing (series/parallel, BMS)','aditya','high','in_progress',-18,5,40,30,70],
+   ['pwr','Range-extender engine / generator sizing','zoya','med','in_progress',-10,14,34,12,35],
+   ['pwr','Power-split energy-management controller','nikhil','high','in_progress',-8,18,48,14,25],
+   ['pwr','Regenerative energy-recovery model','priya','high','blocked',-5,4,20,4,15],
+   ['pwr','Thermal management for battery & motor','kiran','med','todo',8,30,26,0,0],
+   ['pwr','Dyno / bench test plan for powertrain','kiran','low','todo',14,40,24,0,0]];
+  // planned cost, spent so far (same order as the rows above)
+  const C=[[30000,16000],[8000,9500],[45000,42000],[25000,24000],[40000,0],[10000,3000],[8000,0],
+   [12000,13000],[35000,32000],[28000,17000],[15000,4000],[30000,0],[12000,0],[20000,19000],
+   [6000,6500],[90000,102000],[20000,14000],[18000,8000],[22000,21000],[60000,0],[15000,0],
+   [5000,4000],[150000,165000],[180000,150000],[120000,40000],[60000,18000],[20000,3000],[50000,0],[40000,0]];
+  const tasks=R.map((r,i)=>({id:uid(),cost:C[i][0],spent:C[i][1],title:r[1],teamId:r[0],assigneeId:'m_'+r[2],priority:r[3],status:r[4],start:o(r[5]),due:o(r[6]),
+    est:r[7],actual:r[8],progress:r[9],notes:'',startedOn:r[4]==='todo'?null:o(r[5]),completedOn:r[10]!=null?o(r[10]):null}));
+  return {v:1,sample:true,teams,members:m,tasks,settings:{hoursPerDay:5,deadline:'',funds:1100000,currency:'\u20b9'}};
+}
+function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(d&&d.teams&&d.tasks)return d}}catch(e){storageOK=false}return null}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOK=false}}
+function normalize(d){d.settings=Object.assign({hoursPerDay:5,deadline:'',funds:0,currency:'\u20b9'},d.settings||{});d.members=d.members||[];d.teams.forEach(t=>{if(t.fund==null)t.fund=0});d.tasks.forEach(t=>{if(t.cost==null)t.cost=0;if(t.spent==null)t.spent=0});return d}
+
+/* ---------- lookups ---------- */
+const team=id=>S.teams.find(t=>t.id===id)||{name:'?',short:'?',color:'#888',lead:''};
+const member=id=>S.members.find(m=>m.id===id);
+const prog=t=>t.status==='done'?100:clamp(+t.progress||0,0,100);
+
+/* ---------- metrics ---------- */
+function planned(t,dateS){ // planned fraction complete by end of dateS
+  const total=diffDays(t.due,t.start)+1,el=diffDays(dateS,t.start)+1;
+  return total<=0?(dateS>=t.due?1:0):clamp(el/total,0,1);
+}
+function stats(tasks){
+  const td=todayS(),T=todayD(),wk=iso(addDays(T,7));
+  const done=tasks.filter(t=>t.status==='done'),open=tasks.filter(t=>t.status!=='done');
+  const est=sum(tasks,t=>t.est),ev=sum(tasks,t=>t.est*prog(t)/100),pv=sum(tasks,t=>t.est*planned(t,td));
+  const overdue=open.filter(t=>t.due<td),soon=open.filter(t=>t.due>=td&&t.due<=wk),blocked=open.filter(t=>t.status==='blocked');
+  const onTime=done.length?done.filter(t=>(t.completedOn||td)<=t.due).length/done.length:null;
+  const wa=done.filter(t=>t.actual>0),acc=wa.length?sum(wa,t=>t.est)/sum(wa,t=>t.actual):null;
+  const cy=done.filter(t=>t.completedOn&&(t.startedOn||t.start)),cycle=cy.length?sum(cy,t=>diffDays(t.completedOn,t.startedOn||t.start)+1)/cy.length:null;
+  const remaining=Math.max(0,est-ev);
+  const started=tasks.filter(t=>prog(t)>0&&t.start).map(t=>t.start).sort();
+  const span=started.length?Math.max(7,diffDays(td,started[0])+1):0;
+  const vel=span&&ev>0?ev/span:0; // earned hours per calendar day
+  const pf=open.length?open.map(t=>t.due).sort().pop():null;
+  const fc=open.length&&vel>0?iso(addDays(T,Math.ceil(remaining/vel))):null;
+  const slip=fc&&pf?diffDays(fc,pf):null;
+  const state=!tasks.length?'nodata':!open.length?'complete':fc==null?'nodata':slip<=0?'ontrack':slip<=7?'risk':'behind';
+  const bac=sum(tasks,t=>t.cost),ac=sum(tasks,t=>t.spent),evc=sum(tasks,t=>(+t.cost||0)*prog(t)/100);
+  const cpi=ac>0&&evc>0?clamp(evc/ac,0.5,2):null,eac=ac+Math.max(0,bac-evc)/(cpi||1);
+  return {bac,ac,evc,cpi,eac,span,n:tasks.length,done:done.length,open:open.length,inprog:tasks.filter(t=>t.status==='in_progress').length,est,ev,pv,
+    progress:est?ev/est:0,plan:est?pv/est:0,overdue,soon,blocked,onTime,acc,cycle,remaining,vel,pf,fc,slip,state,spi:pv>0?ev/pv:null};
+}
+const STATE_TXT={ontrack:'On track',risk:'At risk',behind:'Behind',complete:'Complete',nodata:'No pace data'};
+function ratioFor(teamId){ // actual/estimate for this team's finished work
+  const d=S.tasks.filter(t=>t.teamId===teamId&&t.status==='done'&&t.actual>0&&t.est>0);
+  return d.length?clamp(sum(d,t=>t.actual)/sum(d,t=>t.est),0.5,3):1;
+}
+const dueTxt=t=>{if(t.status==='done')return '';const d=diffDays(t.due,todayS());return d<0?`Overdue ${-d}d`:d===0?'Due today':`Due in ${d}d`};
+const dueCls=t=>{if(t.status==='done')return '';const d=diffDays(t.due,todayS());return d<0?'late':d<=3?'soon':''};
+
+/* ---------- filters ---------- */
+function filt(){
+  const q=F.q.trim().toLowerCase(),td=todayS();
+  return S.tasks.filter(t=>(F.team==='all'||t.teamId===F.team)&&(F.who==='all'||t.assigneeId===F.who)&&(F.prio==='all'||t.priority===F.prio)
+    &&(!q||t.title.toLowerCase().includes(q)||(t.notes||'').toLowerCase().includes(q))&&(!F.late||(t.status!=='done'&&t.due<td)));
+}
+function filterBar(){
+  const mem=S.members.filter(m=>F.team==='all'||m.teamId===F.team);
+  return `<div class="filters">
+   <button class="pill ${F.team==='all'?'on':''}" data-act="fteam" data-id="all">All teams</button>
+   ${S.teams.map(t=>`<button class="pill ${F.team===t.id?'on':''}" style="--tc:${t.color}" data-act="fteam" data-id="${t.id}"><i></i>${esc(t.name)}</button>`).join('')}
+   <select id="f-who"><option value="all">All people</option>${mem.map(m=>`<option value="${m.id}" ${F.who===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select>
+   <select id="f-prio"><option value="all">Any priority</option>${PRIOS.map(p=>`<option value="${p[0]}" ${F.prio===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select>
+   <input id="f-q" type="search" placeholder="Search tasks…" value="${esc(F.q)}">
+   <label><input type="checkbox" id="f-late" ${F.late?'checked':''}> Overdue only</label></div>`;
+}
+
+/* ---------- DASHBOARD ---------- */
+function dashboard(){
+  if(!S.tasks.length)return `${sampleBanner()}<div class="card empty"><h2>No tasks yet</h2><p>Add members under “Teams &amp; people”, then create your first task.</p><button class="btn pri" data-act="newTask">+ New task</button></div>`;
+  const A=stats(S.tasks),td=todayS();
+  const ts=S.teams.map(t=>({t,s:stats(S.tasks.filter(x=>x.teamId===t.id))}));
+  let dl='';
+  if(S.settings.deadline&&A.fc){const d=diffDays(A.fc,S.settings.deadline);
+    dl=`<div class="banner ${d>0?'badb':''}"><b>Project deadline ${fmt(S.settings.deadline)}</b><span class="sp">Forecast finish at current pace: <b>${fmt(A.fc)}</b> — ${d>0?`<span class="bad">${d} days after the deadline</span>`:`<span class="okc">${-d} days before the deadline</span>`}.</span></div>`}
+  const att=S.tasks.filter(t=>t.status!=='done'&&(t.due<td||t.status==='blocked'||diffDays(t.due,td)<=7)).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,10);
+  return `${sampleBanner()}${dl}
+  <div class="kpis">
+   <div class="card kpi"><div class="l">Overall progress</div><div class="v">${pct(A.progress)}</div><div class="s">Planned by today: ${pct(A.plan)}</div></div>
+   <div class="card kpi"><div class="l">Tasks completed</div><div class="v">${A.done}<span class="muted" style="font-size:16px"> / ${A.n}</span></div><div class="s">${A.inprog} in progress</div></div>
+   <div class="card kpi"><div class="l">Overdue / blocked</div><div class="v ${A.overdue.length?'bad':''}">${A.overdue.length}<span class="muted" style="font-size:16px"> / ${A.blocked.length}</span></div><div class="s">${A.soon.length} due in next 7 days</div></div>
+   <div class="card kpi"><div class="l">On-time delivery</div><div class="v">${pct(A.onTime)}</div><div class="s">of completed tasks</div></div>
+   <div class="card kpi"><div class="l">Estimate accuracy</div><div class="v">${pct(A.acc)}</div><div class="s">estimated ÷ actual hours (100% = as planned)</div></div>
+   <div class="card kpi"><div class="l">Forecast finish</div><div class="v" style="font-size:22px">${A.state==='complete'?'Done':fmt(A.fc)}</div><div class="s">${A.pf?`Planned ${fmt(A.pf)}`+(A.slip!=null?` · ${A.slip>0?`<span class="bad">+${A.slip}d late</span>`:`<span class="okc">${-A.slip}d early</span>`}`:''):''}</div></div>
+  </div>
+  ${fundsSection(A,ts)}
+  <h2>Sub-teams</h2>
+  <div class="grid4">${ts.map(({t,s})=>`
+   <div class="card tcard" style="--tc:${t.color}" data-act="goTeam" data-id="${t.id}">
+    <div class="hd"><div><div class="nm">${esc(t.name)}</div><div class="muted">${t.lead?'Lead: '+esc(t.lead):'No lead set'} · ${S.members.filter(m=>m.teamId===t.id).length} members</div></div><span class="chip ${s.state}">${STATE_TXT[s.state]}</span></div>
+    <div class="bar"><i style="width:${s.progress*100}%"></i><b style="left:calc(${s.plan*100}% - 1px)" title="Planned by today"></b></div>
+    <div class="row"><span>Progress (marker = plan)</span><span><b>${pct(s.progress)}</b> · plan ${pct(s.plan)}</span></div>
+    <div class="row"><span>Tasks</span><span>${s.done}/${s.n} done · ${s.inprog} active · ${s.blocked.length} blocked</span></div>
+    <div class="row"><span>Overdue</span><span class="${s.overdue.length?'bad':''}">${s.overdue.length}</span></div>
+    <div class="row"><span>Schedule index (SPI)</span><span class="${s.spi!=null&&s.spi<.9?'bad':''}">${s.spi==null?'–':s.spi.toFixed(2)}</span></div>
+    <div class="row"><span>On-time · est. accuracy</span><span>${pct(s.onTime)} · ${pct(s.acc)}</span></div>
+    <div class="row"><span>Avg. task cycle time</span><span>${s.cycle==null?'–':s.cycle.toFixed(0)+' days'}</span></div>
+    <div class="row"><span>Pace</span><span>${s.vel?s.vel.toFixed(1)+' h/day':'–'}</span></div>
+    <div class="row"><span>Cost: spent / forecast${t.fund?' / funds':''}</span><span class="${t.fund&&s.eac>t.fund?'bad':''}">${compact(s.ac)} / ${compact(s.eac)}${t.fund?' / '+compact(t.fund):''}</span></div>
+    <div class="row"><span>Forecast finish</span><span><b>${s.state==='complete'?'Complete':fmt(s.fc)}</b>${s.slip!=null?` <span class="${s.slip>0?'bad':'okc'}">(${s.slip>0?'+':''}${s.slip}d vs plan)</span>`:''}</span></div>
+   </div>`).join('')}</div>
+  <div class="grid2">
+   <div class="card"><h3>Plan vs actual — when will we finish?</h3>${scurve(A)}</div>
+   <div class="card"><h3>Hours completed per week (by sub-team)</h3>${throughput()}</div>
+  </div>
+  <div class="card"><h3>Needs attention</h3>${att.length?`<div class="scroll"><table><thead><tr><th>Task</th><th>Team</th><th>Owner</th><th>Status</th><th>Due</th></tr></thead><tbody>${att.map(t=>`
+   <tr class="click" data-act="editTask" data-id="${t.id}"><td>${esc(t.title)}</td><td>${esc(team(t.teamId).name)}</td><td>${esc((member(t.assigneeId)||{}).name||'Unassigned')}</td><td>${sLabel(t.status)}</td><td class="due ${dueCls(t)}">${fmt(t.due)} · ${dueTxt(t)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Nothing overdue, blocked or due within a week.</p>'}</div>
+  <p class="muted" style="font-size:12px">How it is calculated — <b>Progress</b>: hour-weighted task completion. <b>SPI</b>: earned hours ÷ planned hours by today (below 1 = behind schedule). <b>Pace</b>: earned hours per calendar day since the team's first started task. <b>Forecast</b>: today + remaining hours ÷ pace. <b>Status</b>: forecast vs the latest planned due date (on track ≤ 0 days late, at risk ≤ 7, behind &gt; 7). <b>Cost</b>: planned cost = budget at completion; forecast = spent + remaining planned cost ÷ cost performance (earned cost ÷ spent, limited to 0.5–2); funds run out = today + remaining funds ÷ average spend per day.</p>`;
+}
+function fundsSection(A,ts){
+  const alloc=S.teams.reduce((a,t)=>a+(+t.fund||0),0),F0=+S.settings.funds||alloc;
+  if(!F0&&!A.bac&&!A.ac)return `<h2>Funds &amp; cost</h2><div class="card muted" style="margin-bottom:14px">Enter the funds available in Settings, and a planned cost on each task, to track budget here.</div>`;
+  const left=F0-A.ac,gap=F0-A.eac,burn=A.span&&A.ac>0?A.ac/A.span:0;
+  const run=burn>0&&F0?iso(addDays(todayD(),Math.floor(Math.max(0,left)/burn))):null;
+  const ban=F0?(gap<0?`<div class="banner badb"><b>Forecast shortfall: ${money(-gap)}</b><span class="sp">The project is forecast to need ${money(A.eac)} but ${money(F0)} is available.${run?` At the current spending rate the funds run out around <b>${fmt(run)}</b>${A.fc?` (forecast finish ${fmt(A.fc)})`:''}.`:''}</span></div>`
+    :`<div class="banner"><b>Forecast fits the funds</b><span class="sp">Forecast cost ${money(A.eac)} against ${money(F0)} available — ${money(gap)} to spare.${run?` Funds would last until about ${fmt(run)} at the current spend rate.`:''}</span></div>`):'';
+  const chip=(f,e)=>!f?'<span class="chip nodata">No funds set</span>':e<=f?'<span class="chip ontrack">Within funds</span>':e<=f*1.1?'<span class="chip risk">Tight</span>':'<span class="chip behind">Over funds</span>';
+  const rows=ts.map(({t,s})=>`<tr><td><span class="tag" style="--tc:${t.color}">${esc(t.short)}</span> ${esc(t.name)}</td><td>${t.fund?money(t.fund):'–'}</td><td>${money(s.bac)}</td><td>${money(s.ac)}</td><td><b>${money(s.eac)}</b></td>
+    <td class="${t.fund&&t.fund-s.eac<0?'bad':''}">${t.fund?money(t.fund-s.eac):'–'}</td><td>${s.cpi==null?'–':s.cpi.toFixed(2)}</td><td>${chip(t.fund,s.eac)}</td></tr>`).join('');
+  return `<h2>Funds &amp; cost</h2>${ban}
+  <div class="kpis">
+   <div class="card kpi"><div class="l">Funds available</div><div class="v">${money(F0)}</div><div class="s">${alloc?`${money(alloc)} allocated to teams`+(F0>alloc?` · ${money(F0-alloc)} unallocated`:''):'no team allocation set'}</div></div>
+   <div class="card kpi"><div class="l">Project needs (forecast)</div><div class="v ${F0&&gap<0?'bad':''}">${money(A.eac)}</div><div class="s">Planned budget ${money(A.bac)}</div></div>
+   <div class="card kpi"><div class="l">Spent so far</div><div class="v">${money(A.ac)}</div><div class="s">${F0?pct(A.ac/F0)+' of funds · ':''}${A.bac?pct(A.ac/A.bac)+' of budget':''}</div></div>
+   <div class="card kpi"><div class="l">Funds remaining</div><div class="v ${left<0?'bad':''}">${money(left)}</div><div class="s">Still to spend ≈ ${money(Math.max(0,A.eac-A.ac))}</div></div>
+   <div class="card kpi"><div class="l">${gap<0?'Forecast shortfall':'Forecast surplus'}</div><div class="v ${gap<0?'bad':'okc'}">${money(Math.abs(gap))}</div><div class="s">funds − forecast cost</div></div>
+   <div class="card kpi"><div class="l">Cost performance (CPI)</div><div class="v ${A.cpi!=null&&A.cpi<.9?'bad':''}">${A.cpi==null?'–':A.cpi.toFixed(2)}</div><div class="s">earned ÷ spent · below 1 = over budget</div></div>
+  </div>
+  <div class="gridf"><div class="card"><h3>Funds vs spent vs forecast, by sub-team</h3>${costChart(ts)}</div>
+   <div class="card scroll"><h3>Budget by sub-team</h3><table><thead><tr><th>Team</th><th>Funds</th><th>Planned</th><th>Spent</th><th>Forecast</th><th>Margin</th><th>CPI</th><th></th></tr></thead><tbody>${rows}
+   <tr><td><b>Total</b></td><td><b>${money(F0)}</b></td><td><b>${money(A.bac)}</b></td><td><b>${money(A.ac)}</b></td><td><b>${money(A.eac)}</b></td><td class="${gap<0?'bad':''}"><b>${money(gap)}</b></td><td>${A.cpi==null?'–':A.cpi.toFixed(2)}</td><td>${chip(F0,A.eac)}</td></tr></tbody></table></div></div>`;
+}
+function costChart(ts){
+  const W=620,H=240,L=46,R=8,Tp=16,B=32,ph=H-Tp-B,gw=(W-L-R)/ts.length,bw=Math.min(34,gw/4.2);
+  const mx=Math.max(1,...ts.flatMap(({t,s})=>[+t.fund||0,s.ac,s.eac]))*1.1;let g='',b='';
+  [0,.5,1].forEach(f=>{const yy=Tp+(1-f)*ph;g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${compact(mx/1.1*f*1.1)}</text>`});
+  ts.forEach(({t,s},i)=>{const x0=L+i*gw+(gw-3*bw-8)/2;
+    [[t.fund||0,'var(--muted)','Funds'],[s.ac,'var(--accent)','Spent'],[s.eac,s.eac>(t.fund||Infinity)?'var(--bad)':'var(--ok)','Forecast']].forEach(([v,c,l],j)=>{const h=v/mx*ph,x=x0+j*(bw+4);
+      b+=`<rect x="${x}" y="${Tp+ph-h}" width="${bw}" height="${h}" rx="2" fill="${c}"><title>${esc(t.name)} · ${l}: ${money(v)}</title></rect><text x="${x+bw/2}" y="${Tp+ph-h-3}" text-anchor="middle" style="font-size:9.5px">${v?compact(v):''}</text>`});
+    b+=`<text x="${L+i*gw+gw/2}" y="${H-10}" text-anchor="middle">${esc(t.short)}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Funds, spent and forecast cost for each sub-team">${g}${b}</svg>
+   <div class="legend"><span><i style="background:var(--muted)"></i>Funds allocated</span><span><i style="background:var(--accent)"></i>Spent so far</span><span><i style="background:var(--ok)"></i>Forecast cost (red = over funds)</span></div>`;
+}
+function sampleBanner(){
+  const b=[];
+  if(S.sample)b.push(`<div class="banner"><span class="sp"><b>Sample data loaded.</b> Explore the app, then remove it and enter your own teams’ work.</span><button class="btn" data-act="clearSample">Remove sample data</button></div>`);
+  if(!storageOK)b.push(`<div class="banner warnb"><span class="sp"><b>Browser storage is unavailable here</b> — changes will be lost on reload. Use Settings → Export regularly.</span></div>`);
+  return b.join('');
+}
+function scurve(A){
+  const ts=S.tasks,td=todayS();
+  const minS=ts.map(t=>t.start).sort()[0],maxD=[...ts.map(t=>t.due),A.fc||td].sort().pop();
+  const n=Math.max(1,diffDays(maxD,minS)),W=620,H=230,L=36,R=12,Tp=26,B=26,pw=W-L-R,ph=H-Tp-B;
+  const x=d=>L+clamp(diffDays(d,minS)/n,0,1)*pw,y=v=>Tp+(1-v)*ph;
+  const est=A.est||1,step=Math.max(1,Math.round(n/80));let pts=[];
+  for(let i=0;i<=n;i+=step){const d=iso(addDays(parse(minS),i));pts.push(x(d)+','+y(sum(ts,t=>t.est*planned(t,d))/est))}
+  pts.push(x(maxD)+','+y(sum(ts,t=>t.est*planned(t,maxD))/est));
+  let ticks='';const m0=parse(minS);
+  for(let d=new Date(m0.getFullYear(),m0.getMonth()+1,1);d<=parse(maxD);d=new Date(d.getFullYear(),d.getMonth()+1,1)){ticks+=`<line x1="${x(iso(d))}" x2="${x(iso(d))}" y1="${Tp}" y2="${Tp+ph}" stroke="var(--line)"/><text x="${x(iso(d))}" y="${H-8}" text-anchor="middle">${mlabel(d)}</text>`}
+  const grid=[0,.25,.5,.75,1].map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v*100}%</text>`).join('');
+  const tx=x(td),ay=y(A.progress);
+  const fcx=A.fc?x(A.fc):null;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planned versus actual progress and forecast finish">
+   ${grid}${ticks}
+   <polyline points="${pts.join(' ')}" fill="none" stroke="var(--muted)" stroke-width="2"/>
+   <line x1="${tx}" x2="${tx}" y1="${Tp}" y2="${Tp+ph}" stroke="var(--bad)" stroke-dasharray="3 3"/><text x="${tx+4}" y="${Tp+10}">today</text>
+   ${fcx!=null?`<line x1="${tx}" y1="${ay}" x2="${fcx}" y2="${y(1)}" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/><circle cx="${fcx}" cy="${y(1)}" r="5" fill="var(--accent)"/><text x="${fcx}" y="${y(1)-10}" text-anchor="end">forecast ${fmt(A.fc)}</text>`:''}
+   <circle cx="${tx}" cy="${ay}" r="5" fill="var(--accent)"/></svg>
+   <div class="legend"><span><i style="background:var(--muted)"></i>Planned (from task dates)</span><span><i style="background:var(--accent)"></i>Actual today &amp; forecast at current pace</span></div>`;
+}
+function throughput(){
+  const W=620,H=230,L=36,R=8,Tp=10,B=26,N=10,T=todayD();
+  const mon=addDays(T,-((T.getDay()+6)%7)),wk0=addDays(mon,-(N-1)*7);
+  const data=Array.from({length:N},()=>({}));
+  S.tasks.filter(t=>t.status==='done'&&t.completedOn).forEach(t=>{const i=Math.floor((parse(t.completedOn)-wk0)/(7*DAY));if(i>=0&&i<N)data[i][t.teamId]=(data[i][t.teamId]||0)+t.est});
+  const tot=data.map(d=>sum(Object.values(d),v=>v)),mx=Math.max(10,...tot),ph=H-Tp-B,bw=(W-L-R)/N;
+  let g='',bars='';
+  [0,.5,1].forEach(f=>{const v=Math.round(mx*f),yy=Tp+(1-f)*ph;g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${v}</text>`});
+  data.forEach((d,i)=>{let yy=Tp+ph;S.teams.forEach(t=>{const v=d[t.id]||0;if(!v)return;const h=v/mx*ph;yy-=h;bars+=`<rect x="${L+i*bw+4}" y="${yy}" width="${bw-8}" height="${h}" fill="${t.color}"><title>${esc(t.name)}: ${v} h</title></rect>`});
+    bars+=`<text x="${L+i*bw+bw/2}" y="${H-8}" text-anchor="middle">${addDays(wk0,i*7).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Estimated hours of tasks completed per week">${g}${bars}</svg>
+   <div class="legend">${S.teams.map(t=>`<span><i style="background:${t.color}"></i>${esc(t.name)}</span>`).join('')}<span>(week starting Monday; hours = task estimates)</span></div>`;
+}
+
+/* ---------- TASKS ---------- */
+function tasksView(){
+  const ts=filt();
+  const head=`<div class="filters" style="justify-content:space-between"><h2 style="margin:0">Tasks <span class="muted" style="font-size:13px">(${ts.length})</span></h2>
+   <div><button class="pill ${view==='board'?'on':''}" data-act="view" data-id="board">Board</button> <button class="pill ${view==='list'?'on':''}" data-act="view" data-id="list">List</button></div></div>`;
+  if(view==='list')return head+filterBar()+listView(ts);
+  return head+filterBar()+`<div class="board">${STATUSES.map(([k,l])=>{const c=ts.filter(t=>t.status===k);
+    return `<div class="col" data-status="${k}"><h4><span>${l}</span><span>${c.length}</span></h4>${c.sort((a,b)=>a.due.localeCompare(b.due)).map(card).join('')}</div>`}).join('')}</div>
+    <p class="muted" style="font-size:12px">Drag a card to another column to change its status. Moving to “Done” stamps today as the completion date.</p>`;
+}
+function card(t){
+  const m=member(t.assigneeId),tm=team(t.teamId),p=prog(t);
+  return `<div class="tk" draggable="true" data-id="${t.id}" data-act="editTask" style="--tc:${tm.color}">
+   <div class="tt">${esc(t.title)}</div>
+   <div class="meta"><span class="tag" style="--tc:${tm.color}">${esc(tm.short)}</span>${m?`<span class="av" title="${esc(m.name)}">${esc(initials(m.name))}</span>${esc(m.name)}`:'<span>Unassigned</span>'}
+    <span class="pr ${t.priority}" title="${pLabel(t.priority)} priority"></span></div>
+   ${p>0&&t.status!=='done'?`<div class="bar" style="--tc:${tm.color}"><i style="width:${p}%"></i></div>`:''}
+   <div class="meta" style="margin-top:5px"><span class="due ${dueCls(t)}">${t.status==='done'?'Done '+fmt(t.completedOn):dueTxt(t)}</span><span style="margin-left:auto">${t.actual||0}/${t.est} h</span></div></div>`;
+}
+function listView(ts){
+  if(!ts.length)return '<div class="card empty">No tasks match these filters.</div>';
+  return `<div class="card scroll"><table><thead><tr><th>Task</th><th>Team</th><th>Owner</th><th>Priority</th><th>Status</th><th>Start</th><th>Due</th><th>Est / actual h</th><th>Progress</th></tr></thead><tbody>${
+   ts.sort((a,b)=>a.due.localeCompare(b.due)).map(t=>{const tm=team(t.teamId);return `<tr class="click" data-act="editTask" data-id="${t.id}"><td>${esc(t.title)}</td>
+   <td><span class="tag" style="--tc:${tm.color}">${esc(tm.short)}</span></td><td>${esc((member(t.assigneeId)||{}).name||'–')}</td><td><span class="pr ${t.priority}"></span> ${pLabel(t.priority)}</td>
+   <td>${sLabel(t.status)}</td><td>${fmt(t.start)}</td><td class="due ${dueCls(t)}">${fmt(t.due)}${t.status!=='done'?' · '+dueTxt(t):''}</td><td>${t.est} / ${t.actual||0}</td><td>${prog(t)}%</td></tr>`}).join('')}</tbody></table></div>`;
+}
+
+/* ---------- TIMELINE ---------- */
+const LW=240,DW=13;
+function timeline(){
+  const ts=filt();
+  const bar=`<div class="filters" style="justify-content:space-between"><h2 style="margin:0">Timeline</h2><span class="muted">Bars = planned start→due; filled part = progress; red outline = overdue; ◆ = forecast finish; red line = today</span></div>`;
+  if(!ts.length)return bar+filterBar()+'<div class="card empty">No tasks match these filters.</div>';
+  const td=todayS(),stat=Object.fromEntries(S.teams.map(t=>[t.id,stats(S.tasks.filter(x=>x.teamId===t.id))]));
+  const all=[...ts.map(t=>t.start),td].sort(),dues=[...ts.map(t=>t.due),...S.teams.map(t=>stat[t.id].fc).filter(Boolean)].sort();
+  const minD=addDays(parse(all[0]),-5),maxD=addDays(parse(dues[dues.length-1]),10),n=diffDays(iso(maxD),iso(minD)),W=n*DW,off=s=>diffDays(s,iso(minD))*DW;
+  let months='';for(let d=new Date(minD.getFullYear(),minD.getMonth(),1);d<=maxD;d=new Date(d.getFullYear(),d.getMonth()+1,1)){const x=off(iso(d));months+=`<span style="left:${Math.max(x,0)+3}px">${mlabel(d)}</span><i style="position:absolute;left:${x}px;top:0;bottom:0;border-left:1px solid var(--line)"></i>`}
+  const grid=`background-image:repeating-linear-gradient(90deg,transparent 0 ${7*DW-1}px,var(--line) ${7*DW-1}px ${7*DW}px)`;
+  let rows='';
+  S.teams.forEach(t=>{const tt=ts.filter(x=>x.teamId===t.id).sort((a,b)=>a.start.localeCompare(b.start));if(!tt.length)return;const s=stat[t.id];
+    rows+=`<div class="tl-r grp"><div class="tl-l" style="border-left:5px solid ${t.color}">${esc(t.name)} · ${pct(s.progress)}</div><div class="tl-lane" style="width:${W}px;${grid}">${s.fc?`<div class="tl-dia" style="left:${off(s.fc)-6}px" title="Forecast finish ${fmt(s.fc)}"></div>`:''}</div></div>`;
+    tt.forEach(k=>{const p=prog(k),late=k.status!=='done'&&k.due<td;
+      rows+=`<div class="tl-r"><div class="tl-l" title="${esc(k.title)}">${esc(k.title)}</div><div class="tl-lane" style="width:${W}px;${grid}">
+       <div class="tl-bar ${late?'late':''}" style="--tc:${t.color};left:${off(k.start)}px;width:${(diffDays(k.due,k.start)+1)*DW}px" data-act="editTask" data-id="${k.id}" title="${esc(k.title)} · ${fmt(k.start)} → ${fmt(k.due)} · ${p}%"><i style="width:${p}%"></i><span>${p}%</span></div></div></div>`});
+  });
+  return bar+filterBar()+`<div class="tl" id="tl"><div class="tl-in" style="width:${LW+W}px"><div class="tl-h"><div class="tl-l">&nbsp;</div><div class="tl-lane" style="width:${W}px">${months}</div></div>${rows}<div class="tl-today" style="left:${LW+off(td)}px"></div></div></div>`;
+}
+function afterTimeline(){const el=$('#tl');if(!el)return;const m=$('.tl-today',el);if(m)el.scrollLeft=Math.max(0,parseInt(m.style.left)-LW-250)}
+
+/* ---------- PEOPLE ---------- */
+function people(){
+  const hpd=+S.settings.hoursPerDay||5,cap=hpd*10,td=todayS(),t14=iso(addDays(todayD(),14));
+  return `<div class="filters" style="justify-content:space-between"><h2 style="margin:0">Teams &amp; people</h2><span class="muted">Load = remaining hours of open tasks due within 14 days (or already overdue) vs ${cap} h capacity (${hpd} productive h × 10 working days)</span></div>`+
+  S.teams.map(t=>{
+    const mem=S.members.filter(m=>m.teamId===t.id),ts=S.tasks.filter(x=>x.teamId===t.id),un=ts.filter(x=>!x.assigneeId||!member(x.assigneeId));
+    return `<div class="card" style="border-top:4px solid ${t.color};margin-bottom:12px"><div class="filters" style="justify-content:space-between;margin-bottom:6px"><div><b style="font-size:15px">${esc(t.name)}</b> <span class="muted">· Lead: ${esc(t.lead||'not set')}</span></div>
+     <div><button class="btn sm" data-act="editTeam" data-id="${t.id}">Edit team</button> <button class="btn sm pri" data-act="newMember" data-id="${t.id}">+ Add member</button></div></div>
+     <div class="scroll"><table><thead><tr><th>Member</th><th>Role</th><th>Open</th><th>Done</th><th>Load (14 d)</th><th>On-time</th><th>Est. accuracy</th><th></th></tr></thead><tbody>${
+      mem.map(m=>{const mt=ts.filter(x=>x.assigneeId===m.id),s=stats(mt),load=sum(mt.filter(x=>x.status!=='done'&&x.due<=t14),x=>x.est*(1-prog(x)/100)),u=load/cap;
+       return `<tr><td><span class="av">${esc(initials(m.name))}</span> ${esc(m.name)}</td><td>${esc(m.role||'')}</td><td>${s.open}</td><td>${s.done}</td>
+        <td><span class="util"><i style="width:${clamp(u,0,1)*100}%;background:${u>1?'var(--bad)':u>.8?'var(--warn)':'var(--ok)'}"></i></span>${Math.round(load)} h${u>1?' <span class="bad">overloaded</span>':''}</td>
+        <td>${pct(s.onTime)}</td><td>${pct(s.acc)}</td><td><button class="btn sm" data-act="editMember" data-id="${m.id}">Edit</button></td></tr>`}).join('')||'<tr><td colspan="8" class="muted">No members yet.</td></tr>'}
+      ${un.length?`<tr><td colspan="8" class="warnc">${un.length} task(s) in this team have no assignee.</td></tr>`:''}</tbody></table></div></div>`}).join('');
+}
+
+/* ---------- SETTINGS ---------- */
+function settings(){
+  return `<h2>Settings &amp; data</h2>
+  <div class="grid2">
+   <div class="card"><h3>Planning settings</h3><div class="form">
+     <label class="fld">Productive hours per person per day<input type="number" id="s-hpd" min="1" max="12" step="0.5" value="${S.settings.hoursPerDay}"></label>
+     <label class="fld">Project deadline (optional)<input type="date" id="s-dl" value="${esc(S.settings.deadline)}"></label>
+     <label class="fld">Total funds available<input type="number" id="s-funds" min="0" step="1000" value="${S.settings.funds||0}"></label>
+     <label class="fld">Currency symbol<input id="s-cur" maxlength="4" value="${esc(S.settings.currency||'\u20b9')}"></label></div>
+     <p class="muted">Used for workload and the “expected duration” hint on tasks, and for the deadline check on the dashboard.</p></div>
+   <div class="card"><h3>Sample data</h3><p class="muted">${S.sample?'Sample data is loaded.':'Your own data is loaded.'}</p>
+     <button class="btn" data-act="clearSample">Remove all tasks &amp; members (keep 4 teams)</button> <button class="btn" data-act="loadSample">Load sample data</button><div id="s-msg" class="muted" style="margin-top:8px"></div></div></div>
+  <div class="card"><h3>Backup, sharing &amp; import</h3>
+   <p class="muted">Data is stored in this browser. To share the same plan with other managers or move browsers, export it and import it there.</p>
+   <button class="btn" data-act="exportJson">Export JSON</button> <button class="btn" data-act="exportCsv">Export tasks as CSV (Excel)</button>
+   <label class="btn">Import JSON file<input type="file" id="s-file" accept=".json,application/json" hidden></label>
+   <textarea class="data" id="s-text" placeholder="Exported data appears here (copy it), or paste JSON here and press “Import pasted JSON”."></textarea>
+   <button class="btn" data-act="importText">Import pasted JSON</button> <button class="btn" data-act="copyText">Copy</button> <span id="s-io" class="muted"></span></div>`;
+}
+
+/* ---------- MODALS ---------- */
+let onSave=null;
+function openModal(html,save){$('#modal').innerHTML=`<div class="overlay" data-act="backdrop"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;onSave=save;const f=$('#modal input,#modal select');f&&f.focus()}
+function closeModal(){$('#modal').innerHTML='';onSave=null}
+const opt=(list,sel)=>list.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
+function taskModal(id,presetTeam){
+  const t=id?S.tasks.find(x=>x.id===id):{title:'',teamId:presetTeam&&presetTeam!=='all'?presetTeam:S.teams[0].id,assigneeId:'',priority:'med',status:'todo',start:todayS(),due:iso(addDays(todayD(),14)),est:8,actual:0,cost:0,spent:0,progress:0,notes:''};
+  const memOpts=tid=>`<option value="">Unassigned</option>`+S.members.filter(m=>m.teamId===tid).map(m=>`<option value="${m.id}" ${m.id===t.assigneeId?'selected':''}>${esc(m.name)}</option>`).join('');
+  openModal(`<h2>${id?'Edit task':'New task'}</h2><div class="form">
+   <label class="fld full">Title<input id="k-title" value="${esc(t.title)}"></label>
+   <label class="fld">Sub-team<select id="k-team">${opt(S.teams.map(x=>[x.id,x.name]),t.teamId)}</select></label>
+   <label class="fld">Assignee<select id="k-who">${memOpts(t.teamId)}</select></label>
+   <label class="fld">Status<select id="k-status">${opt(STATUSES,t.status)}</select></label>
+   <label class="fld">Priority<select id="k-prio">${opt(PRIOS,t.priority)}</select></label>
+   <label class="fld">Planned start<input type="date" id="k-start" value="${t.start}"></label>
+   <label class="fld">Due date<input type="date" id="k-due" value="${t.due}"></label>
+   <label class="fld">Estimated hours<input type="number" id="k-est" min="0" step="0.5" value="${t.est}"></label>
+   <label class="fld">Actual hours spent so far<input type="number" id="k-act" min="0" step="0.5" value="${t.actual||0}"></label>
+   <label class="fld">Planned cost (${esc(cur())})<input type="number" id="k-cost" min="0" step="100" value="${t.cost||0}"></label>
+   <label class="fld">Actual cost so far (${esc(cur())})<input type="number" id="k-spent" min="0" step="100" value="${t.spent||0}"></label>
+   <label class="fld full">Progress: <span id="k-pv">${prog(t)}</span>%<input type="range" id="k-prog" min="0" max="100" step="5" value="${prog(t)}"></label>
+   <label class="fld full">Notes / blockers<textarea id="k-notes" rows="2">${esc(t.notes||'')}</textarea></label>
+   <div class="hint" id="k-hint"></div><div class="err" id="k-err"></div></div>
+   <div class="acts">${id?'<button class="btn bad" data-act="delTask" data-id="'+id+'">Delete</button>':''}<span class="sp"></span><button class="btn" data-act="closeModal">Cancel</button><button class="btn pri" data-act="saveModal">Save</button></div>`,
+   ()=>{
+    const g=i=>$('#'+i).value,title=g('k-title').trim(),start=g('k-start'),due=g('k-due'),est=+g('k-est'),act=+g('k-act');
+    const e=m=>{$('#k-err').textContent=m;return false};
+    if(!title)return e('Give the task a title.');if(!start||!due)return e('Start and due dates are required.');if(due<start)return e('Due date is before the start date.');
+    if(!(est>=0)||!(act>=0))return e('Hours must be zero or more.');
+    const o=id?t:{id:uid(),created:todayS()};
+    Object.assign(o,{title,teamId:g('k-team'),assigneeId:g('k-who'),priority:g('k-prio'),start,due,est,actual:act,cost:Math.max(0,+g('k-cost')||0),spent:Math.max(0,+g('k-spent')||0),progress:+g('k-prog'),notes:g('k-notes')});
+    applyStatus(o,g('k-status'),id?t.status:'todo',!id);
+    if(!id)S.tasks.push(o);return true});
+  const upd=()=>{const tm=$('#k-team').value,est=+$('#k-est').value||0,r=ratioFor(tm),hpd=+S.settings.hoursPerDay||5,days=Math.ceil(est*r/hpd);
+    const win=diffDays($('#k-due').value,$('#k-start').value)+1;const wd=Math.max(0,Math.round(win*5/7));
+    $('#k-hint').innerHTML=`<b>Time needed:</b> ${est} h estimate × ${r.toFixed(2)} (this team's actual÷estimate history) ≈ ${Math.round(est*r)} h → about <b>${days} working day${days===1?'':'s'}</b> for one person at ${hpd} h/day. `+
+      (win>0?`Window set: ${wd} working days — ${days>wd?'<span class="bad">tight, consider a later due date or more people.</span>':'<span class="okc">fits.</span>'}`:'')};
+  $('#k-team').addEventListener('change',()=>{$('#k-who').innerHTML=memOpts($('#k-team').value);upd()});
+  ['k-est','k-start','k-due'].forEach(i=>$('#'+i).addEventListener('input',upd));
+  $('#k-prog').addEventListener('input',()=>$('#k-pv').textContent=$('#k-prog').value);upd();
+}
+function applyStatus(t,ns,old,isNew){
+  const td=todayS();t.status=ns;
+  if(ns==='done'){t.progress=100;t.completedOn=t.completedOn||td;if(!t.startedOn)t.startedOn=t.start}
+  else{if(old==='done'){t.completedOn=null;if(t.progress>=100)t.progress=90}
+    if((ns==='in_progress'||ns==='review')&&!t.startedOn)t.startedOn=td;
+    if(ns==='todo'&&isNew)t.startedOn=null}
+}
+function memberModal(id,teamId){
+  const m=id?member(id):{name:'',role:'',teamId};
+  openModal(`<h2>${id?'Edit member':'Add member'}</h2><div class="form"><label class="fld">Name<input id="m-name" value="${esc(m.name)}"></label>
+   <label class="fld">Role<input id="m-role" value="${esc(m.role||'')}" placeholder="e.g. Team lead, CAD, Controls"></label>
+   <label class="fld">Sub-team<select id="m-team">${opt(S.teams.map(x=>[x.id,x.name]),m.teamId)}</select></label><div class="err" id="m-err"></div></div>
+   <div class="acts">${id?`<button class="btn bad" data-act="delMember" data-id="${id}">Remove</button>`:''}<span class="sp"></span><button class="btn" data-act="closeModal">Cancel</button><button class="btn pri" data-act="saveModal">Save</button></div>`,
+   ()=>{const name=$('#m-name').value.trim();if(!name){$('#m-err').textContent='Name is required.';return false}
+    const o=id?m:{id:'m_'+uid()};Object.assign(o,{name,role:$('#m-role').value.trim(),teamId:$('#m-team').value});if(!id)S.members.push(o);
+    if(/lead/i.test(o.role)){const tm=team(o.teamId);if(!tm.lead)tm.lead=name}return true});
+}
+function teamModal(id){
+  const t=team(id);
+  openModal(`<h2>Edit team</h2><div class="form"><label class="fld">Team name<input id="t-name" value="${esc(t.name)}"></label><label class="fld">Team lead<select id="t-lead"><option value="">Not set</option>${S.members.filter(m=>m.teamId===id).map(m=>`<option ${m.name===t.lead?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label class="fld">Funds allocated (${esc(cur())}<input type="number" id="t-fund" min="0" step="1000" value="${t.fund||0}"></label></div>
+   <div class="acts"><span class="sp"></span><button class="btn" data-act="closeModal">Cancel</button><button class="btn pri" data-act="saveModal">Save</button></div>`,
+   ()=>{t.name=$('#t-name').value.trim()||t.name;t.lead=$('#t-lead').value;t.fund=Math.max(0,+$('#t-fund').value||0);return true});
+}
+
+/* ---------- events ---------- */
+let armed=null;
+document.addEventListener('click',e=>{
+  const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act,id=a.dataset.id;
+  if(act==='backdrop'){if(e.target===a)closeModal();return}
+  if(a.closest('.overlay')&&act==='editTask')return;
+  switch(act){
+   case 'nav':V=a.dataset.view;render();break;
+   case 'newTask':taskModal(null,F.team);break;
+   case 'editTask':taskModal(id);break;
+   case 'goTeam':F.team=id;F.who='all';V='tasks';render();break;
+   case 'fteam':F.team=id;F.who='all';render();break;
+   case 'view':view=id;render();break;
+   case 'closeModal':closeModal();break;
+   case 'saveModal':if(onSave&&onSave()!==false){save();closeModal();render()}break;
+   case 'delTask':case 'delMember':
+     if(armed!==a){armed=a;a.textContent='Click again to confirm';break}
+     if(act==='delTask')S.tasks=S.tasks.filter(t=>t.id!==id);else{S.members=S.members.filter(m=>m.id!==id);S.tasks.forEach(t=>{if(t.assigneeId===id)t.assigneeId=''})}
+     armed=null;save();closeModal();render();break;
+   case 'newMember':memberModal(null,id);break;
+   case 'editMember':memberModal(id);break;
+   case 'editTeam':teamModal(id);break;
+   case 'clearSample':if(armed!==a){armed=a;a.textContent='Click again to confirm';break}armed=null;S.tasks=[];S.members=[];S.teams.forEach(t=>t.lead='');S.sample=false;save();render();break;
+   case 'loadSample':if(armed!==a){armed=a;a.textContent='Click again to replace current data';break}armed=null;S=seed();save();render();break;
+   case 'exportJson':{const j=JSON.stringify(S,null,1);$('#s-text').value=j;dl('project-vega-'+todayS()+'.json',j,'application/json');$('#s-io').textContent='JSON exported (also shown in the box).';break}
+   case 'exportCsv':{const c=csv();$('#s-text').value=c;dl('project-vega-tasks-'+todayS()+'.csv',c,'text/csv');$('#s-io').textContent='CSV exported (also shown in the box).';break}
+   case 'copyText':{const v=$('#s-text').value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>$('#s-io').textContent='Copied.').catch(()=>{$('#s-text').select();$('#s-io').textContent='Press Ctrl+C to copy.'});break}
+   case 'importText':importJson($('#s-text').value);break;
+  }
+});
+document.addEventListener('change',e=>{
+  const i=e.target.id;
+  if(i==='f-who'){F.who=e.target.value;render()}else if(i==='f-prio'){F.prio=e.target.value;render()}else if(i==='f-late'){F.late=e.target.checked;render()}
+  else if(i==='s-hpd'){S.settings.hoursPerDay=Math.max(1,+e.target.value||5);save()}else if(i==='s-dl'){S.settings.deadline=e.target.value;save()}else if(i==='s-funds'){S.settings.funds=Math.max(0,+e.target.value||0);save()}else if(i==='s-cur'){S.settings.currency=e.target.value.trim()||'\u20b9';save()}
+  else if(i==='s-file'&&e.target.files[0]){const r=new FileReader();r.onload=()=>importJson(String(r.result));r.readAsText(e.target.files[0])}
+});
+document.addEventListener('input',e=>{if(e.target.id==='f-q'){F.q=e.target.value;const p=e.target.selectionStart;render();const q=$('#f-q');q.focus();q.setSelectionRange(p,p)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+/* drag & drop */
+document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('.tk');if(c){e.dataTransfer.setData('text/plain',c.dataset.id);e.dataTransfer.effectAllowed='move'}});
+document.addEventListener('dragover',e=>{const c=e.target.closest&&e.target.closest('.col');if(c){e.preventDefault();$$('.col.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')}});
+document.addEventListener('drop',e=>{const c=e.target.closest&&e.target.closest('.col');if(!c)return;e.preventDefault();
+  const t=S.tasks.find(x=>x.id===e.dataTransfer.getData('text/plain'));if(t&&t.status!==c.dataset.status){applyStatus(t,c.dataset.status,t.status,false);save()}render()});
+document.addEventListener('dragend',()=>$$('.col.over').forEach(x=>x.classList.remove('over')));
+
+function dl(name,text,type){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}catch(e){}}
+function csv(){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',h=['Task','Team','Assignee','Priority','Status','Start','Due','Estimated h','Actual h','Progress %','Planned cost','Actual cost','Started on','Completed on','Notes'];
+  return [h.map(q).join(',')].concat(S.tasks.map(t=>[t.title,team(t.teamId).name,(member(t.assigneeId)||{}).name||'',pLabel(t.priority),sLabel(t.status),t.start,t.due,t.est,t.actual||0,prog(t),t.cost||0,t.spent||0,t.startedOn||'',t.completedOn||'',t.notes||''].map(q).join(','))).join('\n');
+}
+function importJson(txt){
+  const msg=$('#s-io');
+  try{const d=JSON.parse(txt);if(!d||!Array.isArray(d.teams)||!Array.isArray(d.tasks))throw 0;S=normalize(d);S.sample=!!d.sample;save();render()}
+  catch(e){if(msg)msg.textContent='That is not a valid Project Vega export.'}
+}
+
+/* ---------- boot ---------- */
+function render(){
+  $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.view===V));
+  $('#main').innerHTML=({dashboard,tasks:tasksView,timeline,people,settings})[V]();
+  if(V==='timeline')afterTimeline();
+}
+{let d=load();if(d&&d.sample&&!d.tasks.some(t=>'cost' in t))d=null;S=normalize(d||seed())}save();render();
+(function teamsInit(){ // lets the page run as a Teams tab and follow Teams light/dark theme
+  if(window.self===window.top)return;
+  const th=t=>{document.documentElement.dataset.theme=(t==='dark'||t==='contrast')?'dark':'light'};
+  const s=document.createElement('script');s.src='https://res.cdn.office.net/teams-js/2.31.1/js/MicrosoftTeams.min.js';
+  s.onload=()=>{try{const T=window.microsoftTeams;T.app.initialize().then(()=>{T.app.notifySuccess();T.app.registerOnThemeChangeHandler(th);return T.app.getContext()}).then(c=>th(c.app.theme)).catch(()=>{})}catch(e){}};
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>
